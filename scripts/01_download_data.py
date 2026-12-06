@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import click
+import requests
 
 
 @click.command()
@@ -20,8 +21,23 @@ import click
 )
 def main(url, output_path):
     """Download the raw council voting dataset without modifying its contents."""
-    # Confirm parsed command-line options for the CLI scaffold
-    click.echo(f"Configured download from {url} to {output_path}")
+    # Ensure parent directories exist on a fresh clone
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    # Fetch raw dataset bytes over HTTP with a timeout and status check
+    try:
+        response = requests.get(url, timeout=120)
+        response.raise_for_status()
+    except requests.RequestException as error:
+        raise click.ClickException(f"Failed to download dataset: {error}") from error
+
+    # Guard against an unexpectedly empty response body
+    if not response.content:
+        raise click.ClickException("Downloaded dataset is empty.")
+
+    # Write raw semicolon-separated bytes untouched to disk
+    output_path.write_bytes(response.content)
+    click.echo(f"Downloaded raw dataset ({len(response.content):,} bytes) to {output_path}")
 
 
 if __name__ == "__main__":
