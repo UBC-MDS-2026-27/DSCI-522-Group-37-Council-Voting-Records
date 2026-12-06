@@ -1,3 +1,4 @@
+"""Clean Vancouver council voting records and flag potential data quality issues."""
 
 from pathlib import Path
 import pandas as pd
@@ -22,33 +23,25 @@ def clean_data(df):
     # 2. Convert date columns
     # --------------------------------------------------
 
-    df["vote_date"] = pd.to_datetime(
-        df["vote_date"],
-        errors="raise"
-    )
+    df["vote_date"] = pd.to_datetime(df["vote_date"], errors="raise")
 
     df["vote_start_date_time"] = pd.to_datetime(
-        df["vote_start_date_time"],
-        errors="raise",
-        utc=True
+        df["vote_start_date_time"], errors="raise", utc=True
     )
 
     # --------------------------------------------------
     # 3. Validate identifiers
     # --------------------------------------------------
 
-    assert df["vote_detail_id"].is_unique, (
-        "Duplicate vote_detail_id values found."
-    )
+    assert df["vote_detail_id"].is_unique, "Duplicate vote_detail_id values found."
 
     # --------------------------------------------------
     # 4. Resolve redundant voting records
     # --------------------------------------------------
 
     # Count unique voting statuses for each councillor per vote
-    status_counts = (
-        df.groupby(["vote_number", "council_member"])["vote"]
-        .transform("nunique")
+    status_counts = df.groupby(["vote_number", "council_member"])["vote"].transform(
+        "nunique"
     )
 
     # Flag combinations with conflicting voting statuses
@@ -56,12 +49,8 @@ def clean_data(df):
 
     # Remove repeated records only when their voting statuses agree.
     # Preserve all records with conflicting statuses.
-    redundant = (
-        ~df["conflicting_vote_flag"]
-        & df.duplicated(
-            subset=["vote_number", "council_member"],
-            keep="first"
-        )
+    redundant = ~df["conflicting_vote_flag"] & df.duplicated(
+        subset=["vote_number", "council_member"], keep="first"
     )
 
     print("Redundant records removed:", redundant.sum())
@@ -73,42 +62,28 @@ def clean_data(df):
     # --------------------------------------------------
 
     # Convert UTC timestamps to Vancouver local dates
-    local_dates = (
-        df["vote_start_date_time"]
-        .dt.tz_convert("America/Vancouver")
-        .dt.date
-    )
+    local_dates = df["vote_start_date_time"].dt.tz_convert("America/Vancouver").dt.date
 
-    df["date_mismatch_flag"] = (
-        local_dates != df["vote_date"].dt.date
-    )
+    df["date_mismatch_flag"] = local_dates != df["vote_date"].dt.date
 
     # --------------------------------------------------
     # 6. Flag potentially inconsistent decisions
     # --------------------------------------------------
 
     # Count voting statuses for each council vote
-    vote_counts = (
-        df.groupby(["vote_number", "vote"])
-        .size()
-        .unstack(fill_value=0)
-    )
+    vote_counts = df.groupby(["vote_number", "vote"]).size().unstack(fill_value=0)
 
     # Ensure both categories are available
     vote_counts = vote_counts.reindex(
-        columns=["In Favour", "In Opposition"],
-        fill_value=0
+        columns=["In Favour", "In Opposition"], fill_value=0
     )
 
     # Get the recorded decision for each vote
-    decisions = (
-        df.groupby("vote_number")["decision"].first()
-    )
+    decisions = df.groupby("vote_number")["decision"].first()
 
     # Unanimous decisions with opposition votes
-    unanimous_conflict = (
-        (decisions == "Carried Unanimously")
-        & (vote_counts["In Opposition"] > 0)
+    unanimous_conflict = (decisions == "Carried Unanimously") & (
+        vote_counts["In Opposition"] > 0
     )
 
     # Lost decisions with votes in favour
@@ -119,23 +94,16 @@ def clean_data(df):
         & (vote_counts["In Opposition"] == 0)
     )
 
-    suspicious_votes = decisions.index[
-        unanimous_conflict | lost_conflict
-    ]
+    suspicious_votes = decisions.index[unanimous_conflict | lost_conflict]
 
-    df["decision_anomaly_flag"] = (
-        df["vote_number"].isin(suspicious_votes)
-    )
+    df["decision_anomaly_flag"] = df["vote_number"].isin(suspicious_votes)
 
     # --------------------------------------------------
     # 7. Flag votes with unusually low coverage
     # --------------------------------------------------
 
     # Count unique members represented in each vote
-    unique_members = (
-        df.groupby("vote_number")["council_member"]
-        .transform("nunique")
-    )
+    unique_members = df.groupby("vote_number")["council_member"].transform("nunique")
 
     df["low_coverage_flag"] = unique_members < 11
 
@@ -143,30 +111,23 @@ def clean_data(df):
     # 8. Validate cleaned dataset
     # --------------------------------------------------
 
-    assert df["vote_detail_id"].is_unique, (
-        "Duplicate vote detail IDs remain."
-    )
+    assert df["vote_detail_id"].is_unique, "Duplicate vote detail IDs remain."
 
-    assert df["vote_date"].notna().all(), (
-        "Missing or invalid vote dates found."
-    )
+    assert df["vote_date"].notna().all(), "Missing or invalid vote dates found."
 
-    assert df["vote_start_date_time"].notna().all(), (
-        "Missing or invalid timestamps found."
-    )
+    assert (
+        df["vote_start_date_time"].notna().all()
+    ), "Missing or invalid timestamps found."
 
     # Remaining repeated councillor-vote records
     # must belong to flagged conflicting combinations
     remaining_duplicates = df.duplicated(
-        subset=["vote_number", "council_member"],
-        keep=False
+        subset=["vote_number", "council_member"], keep=False
     )
 
     assert df.loc[
         remaining_duplicates, "conflicting_vote_flag"
-    ].all(), (
-        "Unexpected repeated councillor-vote records remain."
-    )
+    ].all(), "Unexpected repeated councillor-vote records remain."
 
     return df
 
@@ -196,12 +157,10 @@ def main():
         "conflicting_vote_flag",
         "date_mismatch_flag",
         "decision_anomaly_flag",
-        "low_coverage_flag"
+        "low_coverage_flag",
     ]
 
-    review_records = cleaned.loc[
-        cleaned[flag_columns].any(axis=1)
-    ].copy()
+    review_records = cleaned.loc[cleaned[flag_columns].any(axis=1)].copy()
 
     # --------------------------------------------------
     # 12. Save processed datasets
@@ -227,31 +186,21 @@ def main():
 
     print(
         "Conflicting councillor-vote combinations:",
-        cleaned.loc[
-            cleaned["conflicting_vote_flag"],
-            ["vote_number", "council_member"]
-        ].drop_duplicates().shape[0]
+        cleaned.loc[cleaned["conflicting_vote_flag"], ["vote_number", "council_member"]]
+        .drop_duplicates()
+        .shape[0],
     )
 
-    print(
-        "Date mismatch records:",
-        cleaned["date_mismatch_flag"].sum()
-    )
+    print("Date mismatch records:", cleaned["date_mismatch_flag"].sum())
 
     print(
         "Potentially inconsistent decisions:",
-        cleaned.loc[
-            cleaned["decision_anomaly_flag"],
-            "vote_number"
-        ].nunique()
+        cleaned.loc[cleaned["decision_anomaly_flag"], "vote_number"].nunique(),
     )
 
     print(
         "Votes with fewer than 11 members:",
-        cleaned.loc[
-            cleaned["low_coverage_flag"],
-            "vote_number"
-        ].nunique()
+        cleaned.loc[cleaned["low_coverage_flag"], "vote_number"].nunique(),
     )
 
     print("\nCleaned data saved to:", PROCESSED)
