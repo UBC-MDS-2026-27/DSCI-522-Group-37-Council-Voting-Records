@@ -11,6 +11,7 @@ from validate_data import (
     validate_raw_data,
     validate_processed_data,
     validate_target_distribution,
+    validate_correlations,
 )
 
 
@@ -153,6 +154,11 @@ def main(input_path, output_path, seed):
 
     # Check target distribution using training data only.
     validate_target_distribution(train_votes)
+
+    # Checks 10 and 11: Training-only association validation.
+    click.echo("\n--- Training Association Validation ---")
+
+    validate_correlations(train_votes)
 
     # Validate testing dataset schema.
     click.echo("\n--- Testing Data Validation ---")

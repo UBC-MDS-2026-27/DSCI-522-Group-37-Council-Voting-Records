@@ -274,3 +274,63 @@ def validate_target_distribution(df):
             f"Check 9 passed: Unanimous proportion "
             f"is {unanimous_rate:.2%}."
         )
+
+
+# Checks 10 and 11: Training-only association validation.
+import numpy as np
+from scipy.stats.contingency import association
+
+ASSOCIATION_THRESHOLD = 0.90
+
+
+def validate_correlations(train_df):
+    """Check potentially anomalous associations in training data.
+
+    Cramer's V is used because meeting type and year are
+    treated as categorical predictors in the model.
+    """
+
+    pairs = [
+        (10, "meeting_type", "is_unanimous"),
+        (10, "year", "is_unanimous"),
+        (11, "meeting_type", "year"),
+    ]
+
+    for check_number, first, second in pairs:
+        contingency = pd.crosstab(
+            train_df[first],
+            train_df[second],
+        )
+
+        if min(contingency.shape) < 2:
+            raise ValueError(
+                f"Check {check_number} failed: Association between "
+                f"{first} and {second} is undefined."
+            )
+
+        score = association(
+            contingency.to_numpy(),
+            method="cramer",
+        )
+
+        if not np.isfinite(score):
+            raise ValueError(
+                f"Check {check_number} failed: Undefined association "
+                f"between {first} and {second}."
+            )
+
+        message = (
+            f"{first} vs {second}: "
+            f"Cramer's V = {score:.4f}"
+        )
+
+        if score >= ASSOCIATION_THRESHOLD:
+            warnings.warn(
+                f"Check {check_number} warning: {message}. "
+                f"Association meets or exceeds the threshold "
+                f"of {ASSOCIATION_THRESHOLD}. "
+                "Investigate potential leakage or redundancy.",
+                UserWarning,
+            )
+        else:
+            print(f"Check {check_number} passed: {message}")
