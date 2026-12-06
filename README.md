@@ -41,6 +41,8 @@ Run the following commands in order from the project root to reproduce the compl
 
 Download the raw council voting records from the City of Vancouver Open Data Portal and save the dataset in the `data/raw/` directory.
 
+The repository includes the raw dataset snapshot used for the published Milestone 3 report, downloaded on December 6, 2026. Downloading the dataset again may retrieve newer records from the public data source. To reproduce the analysis using the original report's dataset snapshot, skip the download step and proceed directly to data cleaning.
+
 ```bash
 docker compose run --rm analysis-env uv run --locked python scripts/01_download_data.py --url https://opendata.vancouver.ca/api/explore/v2.1/catalog/datasets/council-voting-records/exports/csv --output-path data/raw/council_voting_records.csv
 ```
