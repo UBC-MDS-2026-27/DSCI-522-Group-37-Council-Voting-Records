@@ -4,6 +4,7 @@ from pathlib import Path
 
 import click
 import pandas as pd
+from sklearn.model_selection import train_test_split
 
 from clean_data import clean_data
 
@@ -107,6 +108,58 @@ def main(input_path, output_path, seed):
 
     click.echo("\nTarget distribution:")
     click.echo(df_votes["is_unanimous"].value_counts().to_string())
+
+    # Verify required columns have no missing values.
+    required_columns = ["meeting_type", "year", "is_unanimous"]
+
+    assert df_votes[required_columns].notna().all().all(), (
+        "Missing values found in required columns."
+    )
+
+    # Perform stratified 80/20 train-test split.
+    train_votes, test_votes = train_test_split(
+        df_votes,
+        test_size=0.20,
+        random_state=seed,
+        stratify=df_votes["is_unanimous"],
+    )
+
+    # Verify that no council vote appears in both datasets.
+    shared_votes = (
+        set(train_votes["vote_number"])
+        & set(test_votes["vote_number"])
+    )
+
+    assert len(shared_votes) == 0, "Train/test overlap detected."
+
+    # Verify that all observations are retained.
+    assert len(train_votes) + len(test_votes) == len(df_votes)
+
+    # Save training and testing datasets.
+    train_path = output_path / "council_voting_train.csv"
+    test_path = output_path / "council_voting_test.csv"
+
+    train_votes.to_csv(train_path, index=False)
+    test_votes.to_csv(test_path, index=False)
+
+    # Print split summary.
+    click.echo("\n--- Train/Test Split Summary ---")
+    click.echo(f"Training dataset shape: {train_votes.shape}")
+    click.echo(f"Testing dataset shape: {test_votes.shape}")
+    click.echo(f"Shared council votes: {len(shared_votes)}")
+
+    click.echo(
+        f"Training unanimous proportion: "
+        f"{train_votes['is_unanimous'].mean():.3f}"
+    )
+
+    click.echo(
+        f"Testing unanimous proportion: "
+        f"{test_votes['is_unanimous'].mean():.3f}"
+    )
+
+    click.echo(f"Training data saved to: {train_path}")
+    click.echo(f"Testing data saved to: {test_path}")
 
 
 if __name__ == "__main__":
