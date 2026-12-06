@@ -140,10 +140,13 @@ def main(input_path, output_path):
     axes[0].set_title("By Calendar Year", fontsize=10.5)
     axes[0].set_xlabel("Calendar Year", fontsize=9.5)
     axes[0].set_ylabel("Unanimous Votes (%)", fontsize=9.5)
-    if len(year_summary) == 1:
-        axes[0].set_xticks(year_summary["year"])
-    else:
-        axes[0].set_xticks([2016, 2018, 2020, 2022, 2024, 2026])
+    axes[0].set_xticks(
+        range(
+            year_summary["year"].min(),
+            year_summary["year"].max() + 1,
+            2,
+        )
+    )
     axes[0].set_ylim(0, 100)
     axes[0].tick_params(labelsize=8.5)
     axes[0].grid(axis="y", linestyle=":", alpha=0.35)
