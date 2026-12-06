@@ -6,6 +6,12 @@ format:
 jupyter: python3
 ---
 
+```{python}
+#| include: false
+
+import pandas as pd
+```
+
 ## Summary
 
 This project investigates whether meeting type and year can predict whether a Vancouver City Council vote will be carried unanimously. Using publicly available council voting records from the City of Vancouver, we apply a binary classification approach to examine whether these two characteristics provide useful predictive information and evaluate our model against a simple majority-class baseline classifier. On the held-out test set, a balanced logistic regression model achieved an Area Under the Receiver Operating Characteristic Curve (ROC-AUC) of 0.650 and a balanced accuracy of 0.601, outperforming the majority-class dummy benchmark on the same test set (0.500 on both metrics) despite lower overall accuracy (0.573 versus 0.709). These findings show that council meeting forum and year carry modest predictive signal, though relying solely on institutional metadata without motion text limits predictive performance and reflects historical patterns rather than future forecasting.
@@ -26,643 +32,151 @@ The dataset contains the information needed to investigate this question, includ
 
 ### Data Collection and Preparation
 
-We obtained the Council Voting Records dataset from the City of Vancouver Open Data Portal through its public Application Programming Interface (API) and saved the original comma-separated values (CSV) file in `data/raw/`.
+We obtained the Council Voting Records dataset from the City of Vancouver Open Data Portal through its public Application Programming Interface (API) and saved the original CSV file in `data/raw/`.
 
-Following the team's data-cleaning approach, we converted date columns to appropriate datetime formats, checked record identifiers, and removed redundant councillor-vote records when their voting statuses agreed. We retained conflicting records and flagged potential date inconsistencies, unusual voting decisions, and votes with fewer than 11 recorded councillors for further review. We then validated the cleaned data and saved it in Parquet format under `data/processed/`, along with a separate CSV containing flagged records.
+Data cleaning, validation, vote-level aggregation, and train/test splitting were performed using the standalone script `scripts/02_clean_split.py`, which incorporates the existing cleaning functions and data validation checks.
 
-These steps help reduce duplicate records while preserving potentially unusual observations rather than automatically excluding them from the analysis.
+Following the team's data-cleaning approach, we converted date columns to appropriate datetime formats, checked record identifiers, and removed redundant councillor-vote records when their voting statuses agreed. During cleaning, we retained conflicting records and flagged potential date inconsistencies, unusual voting decisions, and votes with fewer than 11 recorded councillors.
 
-#### Downloading and Loading the Raw Data
+Of the 83,824 original records, 19 redundant records were removed, leaving 83,805 cleaned records.
 
-```{python}
-from pathlib import Path
-import matplotlib.pyplot as plt
-import pandas as pd
-import requests
-from sklearn.compose import make_column_transformer
-from sklearn.dummy import DummyClassifier
-from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import (
-    ConfusionMatrixDisplay,
-    RocCurveDisplay,
-    accuracy_score,
-    balanced_accuracy_score,
-    roc_auc_score,
-)
-from sklearn.model_selection import cross_validate, train_test_split
-from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import OneHotEncoder
+Because the original dataset contains individual councillors' voting records, we grouped the cleaned records by council vote to create 7,665 observations, with one observation per council vote. We retained the meeting type, voting date, and recorded decision, and extracted the calendar year from the voting date. We defined a binary outcome: 1 for votes recorded as "Carried Unanimously" and 0 for votes recorded as "Carried" or "Lost".
 
-# Download the original council voting records from Vancouver's Open Data API.
-url = (
-    "https://opendata.vancouver.ca/api/explore/v2.1/"
-    "catalog/datasets/council-voting-records/exports/csv"
-)
-
-raw_path = Path("../data/raw/council_voting_records.csv")
-raw_path.parent.mkdir(parents=True, exist_ok=True)
-
-response = requests.get(url, timeout=120)
-response.raise_for_status()
-
-raw_path.write_bytes(response.content)
-
-print(f"Raw data downloaded to {raw_path}")
-```
-
-```{python}
-# Load the original council voting records for cleaning.
-df_raw = pd.read_csv(
-    "../data/raw/council_voting_records.csv",
-    sep=";"
-)
-
-print("Raw data shape:", df_raw.shape)
-```
-
-#### Converting Dates and Handling Duplicates
-
-```{python}
-# Prepare a copy of the raw data for cleaning.
-df_work = df_raw.copy()
-
-# Convert the voting dates and timestamps to datetime types.
-df_work["vote_date"] = pd.to_datetime(
-    df_work["vote_date"],
-    errors="raise"
-)
-
-df_work["vote_start_date_time"] = pd.to_datetime(
-    df_work["vote_start_date_time"],
-    errors="raise",
-    utc=True
-)
-
-print(df_work[["vote_date", "vote_start_date_time"]].dtypes)
-```
-
-```{python}
-# Check that each voting record has a unique identifier.
-assert df_work["vote_detail_id"].is_unique, (
-    "Duplicate vote_detail_id values found."
-)
-
-print("Voting record identifiers are unique.")
-
-
-# Identify repeated records for the same councillor and council vote.
-status_counts = (
-    df_work.groupby(["vote_number", "council_member"])["vote"]
-    .transform("nunique")
-)
-
-# Flag records where the same councillor has conflicting voting statuses.
-df_work["conflicting_vote_flag"] = status_counts > 1
-
-# Remove redundant records only when voting statuses agree.
-redundant = (
-    ~df_work["conflicting_vote_flag"]
-    & df_work.duplicated(
-        subset=["vote_number", "council_member"],
-        keep="first"
-    )
-)
-
-print("Redundant records removed:", redundant.sum())
-
-df_work = df_work.loc[~redundant].copy()
-
-print("Shape after duplicate handling:", df_work.shape)
-```
-
-#### Flagging Potential Data Quality Issues
-
-```{python}
-# Convert UTC timestamps to Vancouver local dates.
-local_dates = (
-    df_work["vote_start_date_time"]
-    .dt.tz_convert("America/Vancouver")
-    .dt.date
-)
-
-# Flag records where the local timestamp date differs from the recorded vote date.
-df_work["date_mismatch_flag"] = (
-    local_dates != df_work["vote_date"].dt.date
-)
-
-print("Date mismatch records:", df_work["date_mismatch_flag"].sum())
-
-
-# Count voting statuses for each council vote.
-vote_counts = (
-    df_work.groupby(["vote_number", "vote"])
-    .size()
-    .unstack(fill_value=0)
-)
-
-# Ensure both voting categories are represented.
-vote_counts = vote_counts.reindex(
-    columns=["In Favour", "In Opposition"],
-    fill_value=0
-)
-
-# Get the recorded decision for each council vote.
-decisions = df_work.groupby("vote_number")["decision"].first()
-
-# Flag unanimous decisions with opposition votes.
-unanimous_conflict = (
-    (decisions == "Carried Unanimously")
-    & (vote_counts["In Opposition"] > 0)
-)
-
-# Flag lost decisions with votes in favour but no opposition.
-lost_conflict = (
-    (decisions == "Lost")
-    & (vote_counts["In Favour"] > 0)
-    & (vote_counts["In Opposition"] == 0)
-)
-
-# Identify and flag potentially inconsistent decisions.
-suspicious_votes = decisions.index[
-    unanimous_conflict | lost_conflict
-]
-
-df_work["decision_anomaly_flag"] = (
-    df_work["vote_number"].isin(suspicious_votes)
-)
-
-print("Potentially inconsistent council decisions:", len(suspicious_votes))
-
-# Count the number of distinct councillors recorded for each vote.
-unique_members = (
-    df_work.groupby("vote_number")["council_member"]
-    .transform("nunique")
-)
-
-# Flag votes with fewer than 11 councillors recorded.
-df_work["low_coverage_flag"] = unique_members < 11
-
-print(
-    "Votes with fewer than 11 members:",
-    df_work.loc[df_work["low_coverage_flag"], "vote_number"].nunique()
-)
-```
-
-#### Validating and Saving the Cleaned Data
-
-```{python}
-
-# Verify that voting record identifiers remain unique.
-assert df_work["vote_detail_id"].is_unique, (
-    "Duplicate vote detail IDs remain."
-)
-
-# Verify that date conversions produced no missing values.
-assert df_work["vote_date"].notna().all(), (
-    "Missing or invalid vote dates found."
-)
-
-assert df_work["vote_start_date_time"].notna().all(), (
-    "Missing or invalid timestamps found."
-)
-
-# Any remaining repeated councillor-vote records
-# must be associated with flagged conflicts.
-remaining_duplicates = df_work.duplicated(
-    subset=["vote_number", "council_member"],
-    keep=False
-)
-
-assert df_work.loc[
-    remaining_duplicates, "conflicting_vote_flag"
-].all(), (
-    "Unexpected repeated councillor-vote records remain."
-)
-
-print("All cleaning validation checks passed.")
-
-# Identify records requiring further review.
-flag_columns = [
-    "conflicting_vote_flag",
-    "date_mismatch_flag",
-    "decision_anomaly_flag",
-    "low_coverage_flag"
-]
-
-review_records = df_work.loc[
-    df_work[flag_columns].any(axis=1)
-].copy()
-
-# Save the cleaned dataset and records requiring review.
-processed_dir = Path("../data/processed")
-processed_dir.mkdir(parents=True, exist_ok=True)
-
-df_work.to_parquet(
-    processed_dir / "council_voting_clean.parquet",
-    index=False
-)
-
-review_records.to_csv(
-    processed_dir / "votes_to_review.csv",
-    index=False
-)
-
-print("Cleaned records saved:", len(df_work))
-print("Records flagged for review:", len(review_records))
-
-
-```
-
-#### Constructing the Vote-Level Dataset
-
-```{python}
-df_clean = pd.read_parquet(
-    "../data/processed/council_voting_clean.parquet"
-)
-
-print("Cleaned dataset shape:", df_clean.shape)
-```
-
-```{python}
-# Check the decision categories before defining the binary target.
-print("Decision categories:")
-print(df_clean["decision"].unique())
-
-# Check whether vote_number identifies a unique council vote.
-meeting_counts = (
-    df_clean.groupby("vote_number")["meeting_id"].nunique()
-)
-
-decision_counts = (
-    df_clean.groupby("vote_number")["decision"].nunique()
-)
-
-print(
-    "Vote numbers spanning multiple meetings:",
-    (meeting_counts > 1).sum()
-)
-
-print(
-    "Vote numbers with conflicting decisions:",
-    (decision_counts > 1).sum()
-)
-
-print(
-    "Missing vote numbers:",
-    df_clean["vote_number"].isna().sum()
-)
-```
-
-Because the original dataset contains individual councillors' voting records, we grouped the cleaned records by council vote to create one observation per decision. We retained the meeting type, voting date, and recorded decision, and extracted the calendar year from the voting date. We then defined a binary outcome: 1 for votes recorded as "Carried Unanimously" and 0 for votes recorded as "Carried" or "Lost".
-
-We also retained a flag identifying potentially inconsistent decisions. These observations were retained in the dataset rather than automatically excluded.
-
-```{python}
-# Check that meeting type and date are consistent within each vote.
-consistency = (
-    df_clean.groupby("vote_number")[["meeting_type", "vote_date"]]
-    .nunique(dropna=False)
-)
-
-assert consistency.eq(1).all().all(), (
-    "Inconsistent meeting types or dates found within a council vote."
-)
-
-# Construct one observation per council vote.
-df_votes = (
-    df_clean.groupby("vote_number", as_index=False)
-    .agg(
-        meeting_type=("meeting_type", "first"),
-        vote_date=("vote_date", "first"),
-        decision=("decision", "first"),
-        decision_anomaly_flag=("decision_anomaly_flag", "any")
-    )
-)
-
-# Extract the calendar year as a predictor.
-df_votes["year"] = df_votes["vote_date"].dt.year
-
-# Ensure all decisions belong to the expected categories.
-valid_decisions = {"Carried Unanimously", "Carried", "Lost"}
-
-assert df_votes["decision"].isin(valid_decisions).all(), (
-    "Unexpected or missing decision categories found."
-)
-
-# Create the binary target variable.
-df_votes["is_unanimous"] = (
-    df_votes["decision"] == "Carried Unanimously"
-).astype(int)
-
-# Save the vote-level dataset used for analysis.
-vote_level_path = Path(
-    "../data/processed/council_voting_vote_level.parquet"
-)
-
-df_votes.to_parquet(vote_level_path, index=False)
-
-print("Vote-level dataset saved to:", vote_level_path)
-
-print("Vote-level dataset shape:", df_votes.shape)
-print("One row per vote:", df_votes["vote_number"].is_unique)
-```
+We also retained a flag identifying potentially inconsistent decisions in the vote-level dataset. These observations were retained rather than automatically excluded from the analysis.
 
 ### Training and Test Split
 
-We split the vote-level dataset into 80% training data and 20% test data. We used a stratified random split to preserve approximately the same proportion of unanimous and non-unanimous decisions in both sets. We set a fixed random seed for reproducibility. All exploratory analysis and model-development decisions used only the training set, leaving the test set aside for final evaluation.
+We split the vote-level dataset into 80% training data (6,132 observations) and 20% test data (1,533 observations), using a stratified random split with a fixed seed of 123. This preserved approximately the same proportion of unanimous and non-unanimous decisions across both datasets, with no overlapping council votes.
 
-This random split evaluates prediction on held-out votes from the historical period rather than forecasting voting outcomes in future years.
+The pipeline validated the raw and processed data, including data types, missing values, identifier uniqueness, valid ranges, and recognized categories. Target distribution and feature association checks were performed using training data only.
 
-```{python}
-# Split at the council-vote level, not the individual-councillor level.
-train_votes, test_votes = train_test_split(
-    df_votes,
-    test_size=0.20,
-    random_state=123,
-    stratify=df_votes["is_unanimous"]
-)
+The validated datasets were saved as `data/processed/council_voting_train.csv` and `data/processed/council_voting_test.csv`.
 
-# Verify the split.
-print("Training observations:", len(train_votes))
-print("Test observations:", len(test_votes))
-
-# Make sure no council vote appears in both sets.
-shared_votes = set(train_votes["vote_number"]) & set(test_votes["vote_number"])
-
-assert len(shared_votes) == 0, "Train/test overlap detected."
-
-print("Shared council votes:", len(shared_votes))
-```
+All exploratory analysis and model-development decisions used only the training set, leaving the test set aside for final evaluation. This random split evaluates prediction on held-out votes from the historical period rather than forecasting voting outcomes in future years.
 
 ### Exploratory Data Analysis
 
-We first examine the distribution of unanimous and non-unanimous decisions in the training data to understand the balance of our target variable.
+We first examine the distribution of unanimous and non-unanimous decisions in the training data to understand the balance of our target variable. The EDA tables and figure were generated using the standalone script `scripts/03_exploratory_data_analysis.py`.
 
 ```{python}
-# Summarize the binary target using training data only.
-target_counts = train_votes["is_unanimous"].value_counts()
+#| echo: false
 
-print("Training vote counts:")
-print(target_counts.rename(index={0: "Not unanimous", 1: "Unanimous"}))
-
-print(
-    "Proportion unanimous:",
-    round(train_votes["is_unanimous"].mean(), 3)
-)
+target_distribution = pd.read_csv("../results/target_distribution.csv")
+target_distribution[["label", "number_of_votes", "proportion"]].round(3)
 ```
 
 ```{python}
-# Summarize unanimity by meeting type using training data only.
-meeting_summary = (
-    train_votes.groupby("meeting_type", dropna=False)["is_unanimous"]
-    .agg(
-        number_of_votes="size",
-        unanimous_rate="mean"
-    )
-    .sort_values("number_of_votes", ascending=False)
-)
+#| echo: false
 
-print("Unanimity by meeting type:")
-print(meeting_summary.round(3))
+meeting_summary = pd.read_csv("../results/unanimity_by_meeting_type.csv")
+meeting_summary.round(3)
 ```
 
 In the training data, 70.9% of council votes were carried unanimously, indicating an imbalance between the two outcome classes. Unanimity rates also varied across meeting types. For example, Regular Council meetings had a higher unanimity rate (76.8%) than Policy & Strategic Priorities meetings (62.8%) and Special Council meetings (57.6%). Some meeting types had very few observations, so their rates should be interpreted cautiously. These descriptive differences suggest that meeting type may provide useful predictive information.
 
 ```{python}
-# Summarize unanimity by year using training data only.
-year_summary = (
-    train_votes.groupby("year")["is_unanimous"]
-    .agg(
-        number_of_votes="size",
-        unanimous_rate="mean"
-    )
-    .sort_index()
-)
+#| echo: false
 
-print("Unanimity by year:")
-print(year_summary.round(3))
+year_summary = pd.read_csv("../results/unanimity_by_year.csv")
+year_summary.round(3)
 ```
 
 Unanimity rates also varied across years in the training data. Between 2019 and 2022, approximately 62.5%–64.0% of council votes were unanimous, compared with 81.5% in 2023 and 85.4% in 2024. The rate subsequently declined to 79.0% in 2025 and 68.0% in 2026, although the 2026 records cover only part of the year. These variations suggest that year may provide useful predictive information, but the descriptive results alone do not explain why voting patterns changed.
 
 ### Training Data Visualization
 
-To visualize these training-set patterns before modeling, Figure 1 plots unanimity rates across calendar years and across the most frequent meeting types (City of Vancouver, 2026).
+To visualize these training-set patterns before modeling, Figure 1 plots unanimity rates across calendar years and across meeting types with at least 30 votes (City of Vancouver, 2026).
 
-```{python}
-fig, axes = plt.subplots(
-    1, 2, figsize=(6.8, 3.5), gridspec_kw={"width_ratios": [1, 1.15]}, constrained_layout=True
-)
-
-# Left plot: unanimity rate by year (using year_summary from EDA)
-overall_rate = train_votes["is_unanimous"].mean() * 100
-axes[0].plot(
-    year_summary.index, year_summary["unanimous_rate"] * 100,
-    marker="o", markersize=4.5, linewidth=1.8, color="#2b6cb0"
-)
-axes[0].axhline(
-    overall_rate, linestyle="--", linewidth=1.2, color="#64748b",
-    label=f"Training Mean ({overall_rate:.1f}%)"
-)
-axes[0].set_title("By Calendar Year", fontsize=10.5)
-axes[0].set_xlabel("Calendar Year", fontsize=9.5)
-axes[0].set_ylabel("Unanimous Votes (%)", fontsize=9.5)
-axes[0].set_xticks([2016, 2018, 2020, 2022, 2024, 2026])
-axes[0].set_ylim(0, 100)
-axes[0].tick_params(labelsize=8.5)
-axes[0].grid(axis="y", linestyle=":", alpha=0.35)
-axes[0].spines["top"].set_visible(False)
-axes[0].spines["right"].set_visible(False)
-axes[0].legend(frameon=False, fontsize=8.5, loc="upper center", bbox_to_anchor=(0.5, -0.24))
-
-# Right plot: unanimity rate by meeting type (n >= 30)
-top_meetings = meeting_summary[meeting_summary["number_of_votes"] >= 30].sort_values("unanimous_rate")
-bars = axes[1].barh(top_meetings.index, top_meetings["unanimous_rate"] * 100, color="#2b6cb0")
-for bar in bars:
-    val = bar.get_width()
-    axes[1].text(val + 1.5, bar.get_y() + bar.get_height() / 2, f"{val:.1f}%", va="center", fontsize=8)
-axes[1].set_title("By Meeting Type (n ≥ 30)", fontsize=10.5)
-axes[1].set_xlabel("Unanimous Votes (%)", fontsize=9.5)
-axes[1].set_xlim(0, 105)
-axes[1].tick_params(labelsize=8.5)
-axes[1].grid(axis="x", linestyle=":", alpha=0.35)
-axes[1].spines["top"].set_visible(False)
-axes[1].spines["right"].set_visible(False)
-
-plt.show()
-```
+![](../results/unanimity_eda.png)
 
 *Figure 1. Unanimity rate by calendar year (left) and by meeting type for meeting types with at least 30 votes (right) in the training set.*
 
-As shown in Figure 1, unanimity rose sharply above the 70.9% training mean in 2023 and 2024 after remaining near 63% from 2019 to 2022, while Regular Council meetings consistently recorded higher unanimity than Special Council or Policy and Strategic Priorities meetings.
+As shown in Figure 1, unanimity rose sharply above the 70.9% training mean in 2023 and 2024 after remaining near 63% from 2019 to 2022, while Regular Council meetings recorded higher unanimity than Special Council or Policy & Strategic Priorities meetings.
 
 ### Model Selection, Metric Justification, and Classification Analysis
 
-To predict whether a council vote was carried unanimously, we compared a majority-class dummy classifier baseline against logistic regression with default and balanced class weights. Logistic regression fits our binary outcome (unanimous versus non-unanimous) and estimates interpretable probabilities for each category, building on supervised learning approaches applied to legislative roll-call data (Bonica, 2018). Because unanimity in the training data varied non-linearly across years (62.5%–64.0% in 2019–2022 versus 85.4% in 2024) and meeting types (76.8% in Regular Council versus 57.6% in Special Council), we one-hot encoded both predictors inside a pipeline so preprocessing stayed within each five-fold cross-validation split.
+Model training and evaluation were performed using the standalone script `scripts/04_model_eval.py`.
 
-We evaluated models primarily using Area Under the Receiver Operating Characteristic Curve (ROC-AUC) and balanced accuracy, alongside overall accuracy for baseline comparison. Because 70.9% of training votes were unanimous, a dummy classifier achieved roughly 70.9% accuracy while missing all non-unanimous votes. ROC-AUC evaluates class separation across all thresholds, and balanced accuracy weights both classes equally so ignoring non-unanimous votes scores 50.0%.
+To predict whether a council vote was carried unanimously, we compared a majority-class dummy classifier baseline against logistic regression with default and balanced class weights. Logistic regression is appropriate for our binary outcome (unanimous versus non-unanimous) and provides interpretable coefficients, building on supervised learning approaches applied to legislative roll-call data (Bonica, 2018).
 
-```{python}
-# Separate features and target for training and test sets
-features = ["meeting_type", "year"]
-target = "is_unanimous"
+Because unanimity in the training data varied non-linearly across years (62.5%–64.0% in 2019–2022 versus 85.4% in 2024) and differed across meeting types (76.8% in Regular Council versus 57.6% in Special Council), we one-hot encoded both predictors inside a pipeline. This ensured that preprocessing was fitted only on the training portion of each cross-validation fold.
 
-X_train, y_train = train_votes[features], train_votes[target]
-X_test, y_test = test_votes[features], test_votes[target]
+We compared the models using five-fold stratified cross-validation with shuffling and a fixed random seed of 123.
 
-# One-hot encode both categorical predictors
-preprocessor = make_column_transformer(
-    (OneHotEncoder(handle_unknown="ignore"), features)
-)
+We evaluated models using ROC-AUC and balanced accuracy, alongside overall accuracy for baseline comparison. Because 70.9% of training votes were unanimous, a majority-class dummy classifier achieved approximately 70.9% accuracy while failing to identify non-unanimous votes. ROC-AUC measures discrimination across classification thresholds, while balanced accuracy gives equal weight to the recall of both classes.
 
-# Define models to compare with five-fold cross-validation
-models = {
-    "Dummy (Most Frequent)": DummyClassifier(strategy="most_frequent"),
-    "Logistic Regression": make_pipeline(
-        preprocessor, LogisticRegression(max_iter=1000, random_state=123)
-    ),
-    "Logistic Regression (Balanced)": make_pipeline(
-        preprocessor, LogisticRegression(max_iter=1000, class_weight="balanced", random_state=123)
-    ),
-}
-
-scoring = ["accuracy", "balanced_accuracy", "roc_auc"]
-cv_rows = []
-
-for name, model in models.items():
-    scores = cross_validate(model, X_train, y_train, cv=5, scoring=scoring)
-    cv_rows.append({
-        "Model": name,
-        "CV Accuracy": scores["test_accuracy"].mean(),
-        "CV Balanced Accuracy": scores["test_balanced_accuracy"].mean(),
-        "CV ROC-AUC": scores["test_roc_auc"].mean(),
-    })
-
-cv_results = pd.DataFrame(cv_rows).round(3)
-```
+Among the two logistic regression models, we selected the model with the highest mean cross-validation balanced accuracy, using mean cross-validation ROC-AUC as a tie-breaking criterion. The selected model and the dummy benchmark were then fitted on the full training set and evaluated on the held-out test set.
 
 ## Results
 
 ### Cross-Validation and Test Performance Summary
 
 ```{python}
-cv_results
+#| echo: false
+
+cv_results = pd.read_csv("../results/model_cv_results.csv")
+cv_results.round(3)
 ```
 
 *Table 1. Five-fold cross-validation performance on the training set.*
 
-In five-fold cross-validation (Table 1), the majority-class dummy baseline achieved an accuracy of 0.709, a balanced accuracy of 0.500, and a ROC-AUC of 0.500. Both logistic regression models improved ROC-AUC to 0.636–0.637, showing that meeting type and year contain predictive signal. However, the unweighted logistic regression model achieved a balanced accuracy of only 0.500 because it rarely predicted the minority non-unanimous class. Using balanced class weights increased cross-validation balanced accuracy to 0.598 (with an accuracy of 0.579 and ROC-AUC of 0.637), so we selected the balanced logistic regression model for final evaluation.
+In five-fold cross-validation (Table 1), the majority-class dummy baseline achieved an accuracy of 0.709, a balanced accuracy of 0.500, and a ROC-AUC of 0.500. Both logistic regression models improved ROC-AUC to approximately 0.633, suggesting that meeting type and year contain predictive signal.
+
+However, the unweighted logistic regression model achieved a balanced accuracy of only 0.499. Using balanced class weights increased cross-validation balanced accuracy to 0.600, with an accuracy of 0.571 and a ROC-AUC of 0.633. Based on its higher cross-validation balanced accuracy, the balanced logistic regression model was selected for final evaluation.
 
 ```{python}
-# Fit the selected model and dummy benchmark on the full training set, then evaluate once on X_test
-dummy_model = models["Dummy (Most Frequent)"]
-dummy_model.fit(X_train, y_train)
-dummy_pred = dummy_model.predict(X_test)
-dummy_prob = dummy_model.predict_proba(X_test)[:, 1]
+#| echo: false
 
-best_model = models["Logistic Regression (Balanced)"]
-best_model.fit(X_train, y_train)
-y_pred = best_model.predict(X_test)
-y_prob = best_model.predict_proba(X_test)[:, 1]
-
-test_summary = pd.DataFrame([
-    {
-        "Model": "Dummy (Most Frequent)",
-        "Test Accuracy": accuracy_score(y_test, dummy_pred),
-        "Test Balanced Accuracy": balanced_accuracy_score(y_test, dummy_pred),
-        "Test ROC-AUC": roc_auc_score(y_test, dummy_prob),
-    },
-    {
-        "Model": "Logistic Regression (Balanced)",
-        "Test Accuracy": accuracy_score(y_test, y_pred),
-        "Test Balanced Accuracy": balanced_accuracy_score(y_test, y_pred),
-        "Test ROC-AUC": roc_auc_score(y_test, y_prob),
-    },
-]).round(3)
-
-test_summary
+test_summary = pd.read_csv("../results/model_test_summary.csv")
+test_summary.round(3)
 ```
 
 *Table 2. Held-out test-set performance for the majority-class dummy benchmark and the selected balanced logistic regression model.*
 
 ### Model Diagnostic Plots
 
-```{python}
-fig, axes = plt.subplots(1, 2, figsize=(6.8, 3.5), constrained_layout=True)
-
-roc_disp = RocCurveDisplay.from_estimator(
-    best_model, X_test, y_test,
-    name="Balanced Logistic Reg.",
-    ax=axes[0]
-)
-roc_disp.line_.set_color("#2b6cb0")
-axes[0].plot([0, 1], [0, 1], linestyle="--", linewidth=1.2, color="#64748b", label="Random (AUC = 0.50)")
-axes[0].set_title("ROC Curve (Test Set)", fontsize=10.5)
-axes[0].set_xlabel("False Positive Rate", fontsize=9.5)
-axes[0].set_ylabel("True Positive Rate", fontsize=9.5)
-axes[0].tick_params(labelsize=8.5)
-axes[0].grid(linestyle=":", alpha=0.35)
-axes[0].spines["top"].set_visible(False)
-axes[0].spines["right"].set_visible(False)
-axes[0].legend(frameon=False, fontsize=8.5, loc="upper center", bbox_to_anchor=(0.5, -0.24))
-
-ConfusionMatrixDisplay.from_estimator(
-    best_model, X_test, y_test,
-    display_labels=["Not Unanimous", "Unanimous"],
-    cmap="Blues",
-    colorbar=False,
-    ax=axes[1]
-)
-axes[1].set_title("Confusion Matrix (Test Set)", fontsize=10.5)
-axes[1].set_xlabel("Predicted Outcome", fontsize=9.5)
-axes[1].set_ylabel("Actual Outcome", fontsize=9.5)
-axes[1].tick_params(labelsize=8.5)
-
-plt.show()
-```
+![](../results/model_diagnostics.png)
 
 *Figure 2. Receiver operating characteristic curve (left) and confusion matrix (right) for the balanced logistic regression model on the test set.*
 
-On the held-out test set (Table 2 and Figure 2), the balanced logistic regression model achieved an accuracy of 0.573, a balanced accuracy of 0.601, and a ROC-AUC of 0.650. Overall accuracy is lower than the test-set dummy benchmark (0.709, Table 2) because balanced class weights trade majority-class accuracy for substantially higher recall on non-unanimous votes, raising balanced accuracy from 0.500 to 0.601 on the same test set. As shown in the confusion matrix (Figure 2, right), the model correctly identified 582 unanimous votes and 297 non-unanimous votes, while misclassifying 505 unanimous votes as non-unanimous and 149 non-unanimous votes as unanimous.
+On the held-out test set (Table 2 and Figure 2), the balanced logistic regression model achieved an accuracy of 0.573, a balanced accuracy of 0.601, and a ROC-AUC of 0.650. Compared with the majority-class dummy benchmark, the selected model achieved lower overall accuracy (0.573 versus 0.709) but improved its ability to identify non-unanimous votes, raising balanced accuracy from 0.500 to 0.601.
+
+As shown in the confusion matrix (Figure 2, right), the model correctly identified 582 unanimous votes and 297 non-unanimous votes, while misclassifying 505 unanimous votes as non-unanimous and 149 non-unanimous votes as unanimous.
 
 ### Feature Effects and Top Coefficients
 
 ```{python}
-# Extract the largest positive and negative log-odds coefficients
-ohe = best_model.named_steps["columntransformer"].named_transformers_["onehotencoder"]
-raw_names = ohe.get_feature_names_out(features)
-clean_names = [
-    name.replace("meeting_type_", "Meeting Type: ").replace("year_", "Year: ")
-    for name in raw_names
-]
-coefficients = best_model.named_steps["logisticregression"].coef_[0]
+#| echo: false
 
-coef_summary = (
-    pd.DataFrame({"Feature": clean_names, "Coefficient": coefficients})
-    .sort_values("Coefficient", ascending=False)
-)
-
-top_coefs = pd.concat([coef_summary.head(5), coef_summary.tail(5)]).round(3)
-top_coefs
+top_coefs = pd.read_csv("../results/model_top_coefs.csv")
+top_coefs.round(3)
 ```
 
-*Table 3. Largest positive and negative log-odds coefficients from the balanced logistic regression model.*
+*Table 3. Five largest and five smallest log-odds coefficients from the balanced logistic regression model.*
 
-Table 3 highlights the strongest predictors of unanimity in the fitted model. Votes in 2024 (coefficient 0.837), 2023 (0.467), and 2025 (0.379), as well as Auditor General Committee (1.839) and Courts of Revision (1.163) meetings, were positively associated with unanimous approval. Conversely, Special Council (-0.894), Policy and Strategic Priorities (-0.726), and City Finance and Services (-0.653) meetings, along with votes in 2020 (-0.449) and 2021 (-0.472), had negative coefficients, indicating lower odds of unanimity.
+Table 3 highlights the largest positive and negative coefficients in the fitted model. Votes in 2024 (coefficient 0.837), 2023 (0.467), and 2025 (0.379), as well as Auditor General Committee (1.839) and Courts of Revision (1.163) meetings, had positive coefficients.
+
+Conversely, Special Council (-0.894), Policy & Strategic Priorities (-0.726), and City Finance & Services (-0.653) meetings, along with votes in 2020 (-0.449) and 2021 (-0.472), had negative coefficients.
+
+These coefficients reflect associations learned by the fitted model rather than causal effects. Because all categories of both predictors were one-hot encoded, the coefficients should not be interpreted as comparisons against an omitted reference category.
+
+The large positive coefficients for Auditor General Committee and Courts of Revision meetings should also be interpreted cautiously because these categories contain only 27 and 15 training observations, respectively.
+
 
 ## Discussion
 
-Overall, meeting type and calendar year provide modest but meaningful predictive signal for whether a Vancouver City Council vote is carried unanimously. Achieving a test ROC-AUC of 0.650 and a balanced accuracy of 0.601—well above the 0.500 test-set dummy benchmark (Table 2; Figure 2)—demonstrates that institutional metadata helps distinguish unanimous from contested votes, even though balanced weighting reduces raw test accuracy from 0.709 to 0.573.
+Overall, meeting type and calendar year provide modest predictive signal for whether a Vancouver City Council vote is carried unanimously. The selected balanced logistic regression model achieved a test ROC-AUC of 0.650 and a balanced accuracy of 0.601, compared with 0.500 on both metrics for the majority-class dummy benchmark (Table 2; Figure 2). These results suggest that institutional metadata helps distinguish unanimous from non-unanimous votes, despite the selected model's lower overall test accuracy (0.573 versus 0.709).
 
-Different council forums serve distinct roles in municipal governance: Regular Council, Auditor General Committee, and Courts of Revision meetings often handle routine or administrative items, aligning with their higher unanimity rates (Figure 1; Table 3). By contrast, Special Council, Policy and Strategic Priorities, and City Finance and Services meetings center on contested policy and budget debates, yielding negative coefficients (Table 3). This pattern aligns with Canadian municipal governance research showing that local councils often exhibit broad consensus on routine matters while still dividing along ideological lines on contentious policy issues (Lucas, 2023; Lucas & Armstrong, 2021). Similarly, higher unanimity in 2023–2024 compared with 2020–2021 (Figure 1; Table 3) likely reflects shifts in council composition after the 2022 municipal election.
+Unanimity rates differed across council meeting types. Regular Council meetings exhibited higher unanimity rates than Special Council, Policy & Strategic Priorities, and City Finance & Services meetings (Figure 1). Auditor General Committee and Courts of Revision meetings also exhibited high unanimity rates and positive model coefficients (meeting-type summary in the EDA section; Table 3), although their small sample sizes warrant caution. These differences may reflect the distinct functions of council meeting forums and can be considered in the context of Canadian municipal governance research on consensus and ideological divisions (Lucas, 2023; Lucas & Armstrong, 2021). Similarly, the higher unanimity rates in 2023–2024 compared with 2020–2021 may be related to changes in council composition following the 2022 municipal election, although our analysis does not establish the reasons for these changes.
 
-These results match our expectations. Because meeting type and year capture institutional context rather than the substance of each motion, we anticipated moderate class separation (0.650 ROC-AUC) rather than high predictive accuracy.
+These results are consistent with our expectations. Because meeting type and year capture institutional context rather than the substance of each motion, we anticipated limited predictive performance. The observed test ROC-AUC of 0.650 indicates modest discrimination between unanimous and non-unanimous votes.
 
-Key limitations include relying on only two predictors without motion topic or sponsor data, using a random 80/20 split that evaluates historical interpolation rather than future forecasting (with 2026 covering only part of the year), and retaining flagged anomalous or low-coverage records that may add label noise. Additionally, one-hot encoding without interaction terms assumes meeting type and year act additively.
+Key limitations include relying on only two predictors without motion topic or sponsor data, using a random 80/20 split that evaluates prediction within the historical period rather than future forecasting, and retaining potentially anomalous or low-coverage records that may introduce label noise. The 2026 records also cover only part of the year, and some meeting types have relatively few observations. Additionally, the logistic regression model does not include interaction terms, assuming that meeting type and year contribute additively to the predicted log-odds of unanimity.
 
-For civic researchers and transparency advocates, this baseline quantifies how unanimity varies across council forums and years. However, the misclassifications shown in the confusion matrix (Figure 2) underscore that metadata-only models should inform exploratory analysis rather than any automated decision-making.
+For civic researchers and transparency advocates, this analysis provides a baseline for understanding how unanimity varies across council forums and years. However, the misclassifications shown in the confusion matrix (Figure 2) underscore that metadata-only models should inform exploratory analysis rather than automated decision-making.
 
 Future work could incorporate motion titles using natural language processing, test temporal generalization across council terms, or model individual councillor voting histories and ideological alignment to study coalition and dissent patterns (Bonica, 2018; Lucas & Armstrong, 2021).
+
 
 ## References
 
