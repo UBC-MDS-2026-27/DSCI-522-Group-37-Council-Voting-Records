@@ -3,6 +3,9 @@
 from pathlib import Path
 
 import click
+import pandas as pd
+
+from clean_data import clean_data
 
 
 @click.command()
@@ -30,9 +33,15 @@ def main(input_path, output_path, seed):
 
     output_path.mkdir(parents=True, exist_ok=True)
 
-    click.echo(f"Input path: {input_path}")
-    click.echo(f"Output path: {output_path}")
-    click.echo(f"Random seed: {seed}")
+    # Load raw data
+    df = pd.read_csv(input_path, sep=";")
+    click.echo(f"Original dataset shape: {df.shape}")
+
+    # Clean and preprocess data
+    cleaned = clean_data(df)
+
+    click.echo(f"Cleaned dataset shape: {cleaned.shape}")
+    click.echo(f"Records removed: {len(df) - len(cleaned)}")
 
 
 if __name__ == "__main__":
