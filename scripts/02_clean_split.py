@@ -3,10 +3,15 @@
 from pathlib import Path
 
 import click
-import pandas as pd
 from sklearn.model_selection import train_test_split
 
 from clean_data import clean_data
+from validate_data import (
+    validate_file_format,
+    validate_raw_data,
+    validate_processed_data,
+    validate_target_distribution,
+)
 
 
 def aggregate_votes(df_clean):
@@ -41,7 +46,7 @@ def aggregate_votes(df_clean):
     )
 
     # Extract the calendar year.
-    df_votes["year"] = df_votes["vote_date"].dt.year
+    df_votes["year"] = df_votes["vote_date"].dt.year.astype("int64")
 
     # Validate decision categories.
     valid_decisions = {"Carried Unanimously", "Carried", "Lost"}
@@ -87,17 +92,25 @@ def main(input_path, output_path, seed):
 
     output_path.mkdir(parents=True, exist_ok=True)
 
-    # Load raw data.
-    df = pd.read_csv(input_path, sep=";")
+    # Load and validate raw data.
+    click.echo("\n--- Raw Data Validation ---")
+
+    df = validate_file_format(input_path)
+    validate_raw_data(df)
+
     click.echo(f"Original dataset shape: {df.shape}")
 
     # Clean and preprocess data.
+    click.echo("\n--- Data Cleaning ---")
+
     cleaned = clean_data(df)
 
     click.echo(f"Cleaned dataset shape: {cleaned.shape}")
     click.echo(f"Records removed: {len(df) - len(cleaned)}")
 
     # Aggregate individual records into council votes.
+    click.echo("\n--- Vote-Level Aggregation ---")
+
     df_votes = aggregate_votes(cleaned)
 
     click.echo(f"Vote-level dataset shape: {df_votes.shape}")
@@ -109,12 +122,10 @@ def main(input_path, output_path, seed):
     click.echo("\nTarget distribution:")
     click.echo(df_votes["is_unanimous"].value_counts().to_string())
 
-    # Verify required columns have no missing values.
-    required_columns = ["meeting_type", "year", "is_unanimous"]
+    # Validate aggregated data before splitting.
+    click.echo("\n--- Vote-Level Data Validation ---")
 
-    assert df_votes[required_columns].notna().all().all(), (
-        "Missing values found in required columns."
-    )
+    validate_processed_data(df_votes, "vote-level data")
 
     # Perform stratified 80/20 train-test split.
     train_votes, test_votes = train_test_split(
@@ -135,7 +146,20 @@ def main(input_path, output_path, seed):
     # Verify that all observations are retained.
     assert len(train_votes) + len(test_votes) == len(df_votes)
 
-    # Save training and testing datasets.
+    # Validate training dataset.
+    click.echo("\n--- Training Data Validation ---")
+
+    validate_processed_data(train_votes, "training data")
+
+    # Check target distribution using training data only.
+    validate_target_distribution(train_votes)
+
+    # Validate testing dataset schema.
+    click.echo("\n--- Testing Data Validation ---")
+
+    validate_processed_data(test_votes, "testing data")
+
+    # Save datasets only after validation succeeds.
     train_path = output_path / "council_voting_train.csv"
     test_path = output_path / "council_voting_test.csv"
 
@@ -144,6 +168,7 @@ def main(input_path, output_path, seed):
 
     # Print split summary.
     click.echo("\n--- Train/Test Split Summary ---")
+
     click.echo(f"Training dataset shape: {train_votes.shape}")
     click.echo(f"Testing dataset shape: {test_votes.shape}")
     click.echo(f"Shared council votes: {len(shared_votes)}")
@@ -160,6 +185,8 @@ def main(input_path, output_path, seed):
 
     click.echo(f"Training data saved to: {train_path}")
     click.echo(f"Testing data saved to: {test_path}")
+
+    click.echo("\nCleaning, validation, and splitting completed.")
 
 
 if __name__ == "__main__":
