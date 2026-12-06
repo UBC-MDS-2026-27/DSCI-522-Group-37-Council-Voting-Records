@@ -1,4 +1,3 @@
-
 """Train council voting classifiers, evaluate the selected model, and save results."""
 
 import pickle
@@ -138,9 +137,7 @@ def main(train_path, test_path, output_path, seed):
     RocCurveDisplay.from_estimator(
         best_model, X_test, y_test, name="Selected logistic model", ax=axes[0]
     )
-    axes[0].plot(
-        [0, 1], [0, 1], "--", color="#64748b", label="Random (AUC = 0.50)"
-    )
+    axes[0].plot([0, 1], [0, 1], "--", color="#64748b", label="Random (AUC = 0.50)")
     axes[0].set_title("ROC Curve (Test Set)")
     axes[0].legend(fontsize=8)
 
@@ -169,7 +166,9 @@ def main(train_path, test_path, output_path, seed):
     coef_summary = pd.DataFrame(
         {"Feature": names, "Coefficient": coefficients}
     ).sort_values("Coefficient", ascending=False)
-    top_coefs = pd.concat([coef_summary.head(5), coef_summary.tail(5)]).drop_duplicates()
+    top_coefs = pd.concat(
+        [coef_summary.head(5), coef_summary.tail(5)]
+    ).drop_duplicates()
     top_coefs.round(3).to_csv(output_path / "model_top_coefs.csv", index=False)
 
     click.echo(f"Selected model: {best_name}")
