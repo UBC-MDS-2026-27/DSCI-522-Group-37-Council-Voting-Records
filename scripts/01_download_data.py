@@ -37,7 +37,9 @@ def main(url, output_path):
 
     # Write raw semicolon-separated bytes untouched to disk
     output_path.write_bytes(response.content)
-    click.echo(f"Downloaded raw dataset ({len(response.content):,} bytes) to {output_path}")
+    click.echo(
+        f"Downloaded raw dataset ({len(response.content):,} bytes) to {output_path}"
+    )
 
 
 if __name__ == "__main__":
