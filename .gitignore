@@ -20,3 +20,21 @@ __pycache__/
 
 # VS Code settings
 .vscode/
+
+# R virtual environments
+renv/library/
+
+# Quarto generated supporting files
+*_files/
+
+# Locally rendered analysis report
+analysis/council-voting-analysis.html
+
+# Generated processed datasets
+data/processed/
+
+# Generated analytical outputs
+results/
+
+# Local development artifacts
+tests/local_dev/
