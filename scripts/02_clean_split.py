@@ -8,6 +8,59 @@ import pandas as pd
 from clean_data import clean_data
 
 
+def aggregate_votes(df_clean):
+    """Aggregate individual voting records into one row per council vote."""
+
+    # Check that vote identifiers are not missing.
+    assert df_clean["vote_number"].notna().all(), (
+        "Missing vote numbers found."
+    )
+
+    # Check consistency within each council vote.
+    consistency = (
+        df_clean.groupby("vote_number")[
+            ["meeting_id", "meeting_type", "vote_date", "decision"]
+        ]
+        .nunique(dropna=False)
+    )
+
+    assert consistency.eq(1).all().all(), (
+        "Inconsistent records found within a council vote."
+    )
+
+    # Construct one observation per council vote.
+    df_votes = (
+        df_clean.groupby("vote_number", as_index=False)
+        .agg(
+            meeting_type=("meeting_type", "first"),
+            vote_date=("vote_date", "first"),
+            decision=("decision", "first"),
+            decision_anomaly_flag=("decision_anomaly_flag", "any"),
+        )
+    )
+
+    # Extract the calendar year.
+    df_votes["year"] = df_votes["vote_date"].dt.year
+
+    # Validate decision categories.
+    valid_decisions = {"Carried Unanimously", "Carried", "Lost"}
+
+    assert df_votes["decision"].isin(valid_decisions).all(), (
+        "Unexpected or missing decision categories found."
+    )
+
+    # Create the binary target variable.
+    df_votes["is_unanimous"] = (
+        df_votes["decision"] == "Carried Unanimously"
+    ).astype(int)
+
+    assert df_votes["vote_number"].is_unique, (
+        "Duplicate council votes found."
+    )
+
+    return df_votes
+
+
 @click.command()
 @click.option(
     "--input-path",
@@ -33,15 +86,27 @@ def main(input_path, output_path, seed):
 
     output_path.mkdir(parents=True, exist_ok=True)
 
-    # Load raw data
+    # Load raw data.
     df = pd.read_csv(input_path, sep=";")
     click.echo(f"Original dataset shape: {df.shape}")
 
-    # Clean and preprocess data
+    # Clean and preprocess data.
     cleaned = clean_data(df)
 
     click.echo(f"Cleaned dataset shape: {cleaned.shape}")
     click.echo(f"Records removed: {len(df) - len(cleaned)}")
+
+    # Aggregate individual records into council votes.
+    df_votes = aggregate_votes(cleaned)
+
+    click.echo(f"Vote-level dataset shape: {df_votes.shape}")
+    click.echo(f"One row per vote: {df_votes['vote_number'].is_unique}")
+
+    click.echo("\nVote-level columns:")
+    click.echo(df_votes.columns.tolist())
+
+    click.echo("\nTarget distribution:")
+    click.echo(df_votes["is_unanimous"].value_counts().to_string())
 
 
 if __name__ == "__main__":
