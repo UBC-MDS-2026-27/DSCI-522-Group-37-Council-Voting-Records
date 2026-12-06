@@ -4,7 +4,7 @@
 
 ## Summary
 
-This project asks whether meeting type and calendar year can predict if a Vancouver City Council vote will be carried unanimously. Using 7,665 distinct council votes from the City of Vancouver Open Data Portal (April 2016 to October 2026), we compared a majority-class dummy classifier against unweighted and class-balanced logistic regression models using five-fold cross-validation. On the held-out test set, our selected balanced logistic regression model achieved an Area Under the Receiver Operating Characteristic Curve (ROC-AUC) of 0.650 and a balanced accuracy of 0.601, outperforming the majority-class dummy benchmark on the same test set (0.500 on both metrics) despite lower overall accuracy (0.573 versus 0.709). These findings show that institutional context such as meeting forum and year carries modest predictive signal, though relying solely on metadata without motion text limits overall accuracy and reflects historical patterns rather than future forecasting.
+This project asks whether meeting type and calendar year can predict if a Vancouver City Council vote will be carried unanimously. Using 7,707 distinct council votes from the City of Vancouver Open Data Portal (April 2016 to October 2026), we compared a majority-class dummy classifier against unweighted and class-balanced logistic regression models using five-fold stratified cross-validation. On the held-out test set, our selected balanced logistic regression model achieved an Area Under the Receiver Operating Characteristic Curve (ROC-AUC) of 0.651 and a balanced accuracy of 0.607, outperforming the majority-class dummy benchmark on the same test set (0.500 on both metrics) despite lower overall accuracy (0.587 versus 0.709). These findings show that institutional context such as meeting forum and year carries modest predictive signal, though relying solely on metadata without motion text limits overall accuracy and reflects historical patterns rather than future forecasting.
 
 ## Published Report
 
@@ -50,7 +50,7 @@ docker compose run --rm analysis-env uv run --locked python scripts/01_download_
 Clean and validate the raw voting records, aggregate them into individual council votes, and generate the training and testing datasets using a fixed random seed for reproducibility. Post-split correlation checks are performed using only the training data. The processed datasets are saved in the `data/processed/` directory.
 
 ```bash
-docker compose run --rm analysis-env uv run --locked python scripts/02_clean_split.py --input-path data/raw/council_voting_records.csv --output-path data/processed/council_voting --seed 123
+docker compose run --rm analysis-env uv run --locked python scripts/02_clean_split.py --input-path data/raw/council_voting_records.csv --output-path data/processed --seed 123
 ```
 
 ### 3. Perform Exploratory Data Analysis
@@ -58,7 +58,7 @@ docker compose run --rm analysis-env uv run --locked python scripts/02_clean_spl
 Generate exploratory figures and summary tables using only the training dataset to prevent data leakage. The generated figures and tables are saved in the `results/` directory.
 
 ```bash
-docker compose run --rm analysis-env uv run --locked python scripts/03_eda.py --input-path data/processed/council_voting_train.csv --output-path results
+docker compose run --rm analysis-env uv run --locked python scripts/03_exploratory_data_analysis.py --input-path data/processed/council_voting_train.csv --output-path results
 ```
 
 ### 4. Train and Evaluate the Models
