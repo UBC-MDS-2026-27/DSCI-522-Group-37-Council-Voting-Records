@@ -19,31 +19,23 @@ def aggregate_votes(df_clean):
     """Aggregate individual voting records into one row per council vote."""
 
     # Check that vote identifiers are not missing.
-    assert df_clean["vote_number"].notna().all(), (
-        "Missing vote numbers found."
-    )
+    assert df_clean["vote_number"].notna().all(), "Missing vote numbers found."
 
     # Check consistency within each council vote.
-    consistency = (
-        df_clean.groupby("vote_number")[
-            ["meeting_id", "meeting_type", "vote_date", "decision"]
-        ]
-        .nunique(dropna=False)
-    )
+    consistency = df_clean.groupby("vote_number")[
+        ["meeting_id", "meeting_type", "vote_date", "decision"]
+    ].nunique(dropna=False)
 
-    assert consistency.eq(1).all().all(), (
-        "Inconsistent records found within a council vote."
-    )
+    assert (
+        consistency.eq(1).all().all()
+    ), "Inconsistent records found within a council vote."
 
     # Construct one observation per council vote.
-    df_votes = (
-        df_clean.groupby("vote_number", as_index=False)
-        .agg(
-            meeting_type=("meeting_type", "first"),
-            vote_date=("vote_date", "first"),
-            decision=("decision", "first"),
-            decision_anomaly_flag=("decision_anomaly_flag", "any"),
-        )
+    df_votes = df_clean.groupby("vote_number", as_index=False).agg(
+        meeting_type=("meeting_type", "first"),
+        vote_date=("vote_date", "first"),
+        decision=("decision", "first"),
+        decision_anomaly_flag=("decision_anomaly_flag", "any"),
     )
 
     # Extract the calendar year.
@@ -52,18 +44,16 @@ def aggregate_votes(df_clean):
     # Validate decision categories.
     valid_decisions = {"Carried Unanimously", "Carried", "Lost"}
 
-    assert df_votes["decision"].isin(valid_decisions).all(), (
-        "Unexpected or missing decision categories found."
-    )
+    assert (
+        df_votes["decision"].isin(valid_decisions).all()
+    ), "Unexpected or missing decision categories found."
 
     # Create the binary target variable.
-    df_votes["is_unanimous"] = (
-        df_votes["decision"] == "Carried Unanimously"
-    ).astype(int)
-
-    assert df_votes["vote_number"].is_unique, (
-        "Duplicate council votes found."
+    df_votes["is_unanimous"] = (df_votes["decision"] == "Carried Unanimously").astype(
+        int
     )
+
+    assert df_votes["vote_number"].is_unique, "Duplicate council votes found."
 
     return df_votes
 
@@ -137,10 +127,7 @@ def main(input_path, output_path, seed):
     )
 
     # Verify that no council vote appears in both datasets.
-    shared_votes = (
-        set(train_votes["vote_number"])
-        & set(test_votes["vote_number"])
-    )
+    shared_votes = set(train_votes["vote_number"]) & set(test_votes["vote_number"])
 
     assert len(shared_votes) == 0, "Train/test overlap detected."
 
@@ -180,13 +167,11 @@ def main(input_path, output_path, seed):
     click.echo(f"Shared council votes: {len(shared_votes)}")
 
     click.echo(
-        f"Training unanimous proportion: "
-        f"{train_votes['is_unanimous'].mean():.3f}"
+        f"Training unanimous proportion: " f"{train_votes['is_unanimous'].mean():.3f}"
     )
 
     click.echo(
-        f"Testing unanimous proportion: "
-        f"{test_votes['is_unanimous'].mean():.3f}"
+        f"Testing unanimous proportion: " f"{test_votes['is_unanimous'].mean():.3f}"
     )
 
     click.echo(f"Training data saved to: {train_path}")

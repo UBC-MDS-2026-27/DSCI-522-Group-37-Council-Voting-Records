@@ -68,9 +68,7 @@ class TestDataValidation(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "invalid.csv"
 
-            self.raw_data.head(10).to_csv(
-                path, index=False, sep=","
-            )
+            self.raw_data.head(10).to_csv(path, index=False, sep=",")
 
             with self.assertRaisesRegex(ValueError, "Check 1"):
                 validate_file_format(path)
@@ -86,9 +84,7 @@ class TestDataValidation(unittest.TestCase):
     def test_02_incorrect_column_name(self):
         """Check 2: Reject incorrect column names."""
 
-        corrupted = self.raw_data.rename(
-            columns={"meeting_type": "incorrect_name"}
-        )
+        corrupted = self.raw_data.rename(columns={"meeting_type": "incorrect_name"})
 
         with self.assertRaisesRegex(ValueError, "Check 2"):
             validate_raw_data(corrupted)
@@ -133,18 +129,12 @@ class TestDataValidation(unittest.TestCase):
             with self.subTest(column=column):
                 corrupted = self.raw_data.copy()
 
-                if pd.api.types.is_integer_dtype(
-                    corrupted[column]
-                ):
-                    corrupted[column] = (
-                        corrupted[column].astype(str)
-                    )
+                if pd.api.types.is_integer_dtype(corrupted[column]):
+                    corrupted[column] = corrupted[column].astype(str)
                 else:
                     corrupted[column] = 123
 
-                with self.assertRaisesRegex(
-                    ValueError, "Schema validation failed"
-                ):
+                with self.assertRaisesRegex(ValueError, "Schema validation failed"):
                     validate_raw_data(corrupted)
 
     def test_05_processed_data_types(self):
@@ -154,21 +144,13 @@ class TestDataValidation(unittest.TestCase):
             with self.subTest(column=column):
                 corrupted = self.train_data.copy()
 
-                if pd.api.types.is_string_dtype(
-                    corrupted[column]
-                ):
+                if pd.api.types.is_string_dtype(corrupted[column]):
                     corrupted[column] = 123
                 else:
-                    corrupted[column] = (
-                        corrupted[column].astype(str)
-                    )
+                    corrupted[column] = corrupted[column].astype(str)
 
-                with self.assertRaisesRegex(
-                    ValueError, "Schema validation failed"
-                ):
-                    validate_processed_data(
-                        corrupted, "corrupted training data"
-                    )
+                with self.assertRaisesRegex(ValueError, "Schema validation failed"):
+                    validate_processed_data(corrupted, "corrupted training data")
 
     def test_06_duplicate_raw_observation(self):
         """Check 6: Reject duplicate raw observations."""
@@ -178,9 +160,7 @@ class TestDataValidation(unittest.TestCase):
             ignore_index=True,
         )
 
-        with self.assertRaisesRegex(
-            ValueError, "Schema validation failed"
-        ):
+        with self.assertRaisesRegex(ValueError, "Schema validation failed"):
             validate_raw_data(corrupted)
 
     def test_06_duplicate_processed_observation(self):
@@ -191,33 +171,23 @@ class TestDataValidation(unittest.TestCase):
             ignore_index=True,
         )
 
-        with self.assertRaisesRegex(
-            ValueError, "Schema validation failed"
-        ):
-            validate_processed_data(
-                corrupted, "corrupted training data"
-            )
+        with self.assertRaisesRegex(ValueError, "Schema validation failed"):
+            validate_processed_data(corrupted, "corrupted training data")
 
     def test_07_invalid_year(self):
         """Check 7: Reject years outside the expected range."""
 
         self.train_data.loc[0, "year"] = 1900
 
-        with self.assertRaisesRegex(
-            ValueError, "Schema validation failed"
-        ):
-            validate_processed_data(
-                self.train_data, "corrupted training data"
-            )
+        with self.assertRaisesRegex(ValueError, "Schema validation failed"):
+            validate_processed_data(self.train_data, "corrupted training data")
 
     def test_07_invalid_identifier(self):
         """Check 7: Reject negative identifiers."""
 
         self.raw_data.loc[0, "vote_number"] = -1
 
-        with self.assertRaisesRegex(
-            ValueError, "Schema validation failed"
-        ):
+        with self.assertRaisesRegex(ValueError, "Schema validation failed"):
             validate_raw_data(self.raw_data)
 
     def test_07_flagged_anomaly(self):
@@ -226,9 +196,7 @@ class TestDataValidation(unittest.TestCase):
         self.train_data.loc[0, "decision_anomaly_flag"] = True
 
         with self.assertWarnsRegex(UserWarning, "Check 7"):
-            validate_processed_data(
-                self.train_data, "training data"
-            )
+            validate_processed_data(self.train_data, "training data")
 
     def test_08_invalid_categories(self):
         """Check 8: Reject unexpected category levels."""
@@ -238,9 +206,7 @@ class TestDataValidation(unittest.TestCase):
                 corrupted = self.raw_data.copy()
                 corrupted.loc[0, column] = "Invalid Category"
 
-                with self.assertRaisesRegex(
-                    ValueError, "Schema validation failed"
-                ):
+                with self.assertRaisesRegex(ValueError, "Schema validation failed"):
                     validate_raw_data(corrupted)
 
     def test_08_single_meeting_type(self):
@@ -271,10 +237,8 @@ class TestDataValidation(unittest.TestCase):
     def test_10_perfect_target_association(self):
         """Check 10: Detect perfect feature-target association."""
 
-        self.train_data["meeting_type"] = (
-            self.train_data["is_unanimous"].map(
-                {0: "Council", 1: "Public Hearing"}
-            )
+        self.train_data["meeting_type"] = self.train_data["is_unanimous"].map(
+            {0: "Council", 1: "Public Hearing"}
         )
 
         with self.assertWarnsRegex(UserWarning, "Check 10"):

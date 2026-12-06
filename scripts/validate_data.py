@@ -6,7 +6,6 @@ import pandas as pd
 import pandera.pandas as pa
 from pandera.pandas import Check, Column, DataFrameSchema
 
-
 # Expected category levels.
 VALID_VOTES = {
     "In Favour",
@@ -54,14 +53,10 @@ def validate_file_format(input_path):
     try:
         df = pd.read_csv(input_path, sep=";", on_bad_lines="error")
     except (ValueError, OSError) as error:
-        raise ValueError(
-            f"Check 1 failed: Unable to read CSV file: {error}"
-        ) from error
+        raise ValueError(f"Check 1 failed: Unable to read CSV file: {error}") from error
 
     if len(df.columns) == 1:
-        raise ValueError(
-            "Check 1 failed: Expected a semicolon-separated CSV."
-        )
+        raise ValueError("Check 1 failed: Expected a semicolon-separated CSV.")
 
     print("Check 1 passed: Correct file format.")
 
@@ -73,14 +68,10 @@ def validate_completeness(df, dataset_name):
     """Check for empty observations and missing values."""
 
     if df.empty:
-        raise ValueError(
-            f"Check 3 failed: {dataset_name} is empty."
-        )
+        raise ValueError(f"Check 3 failed: {dataset_name} is empty.")
 
     if df.isna().all(axis=1).any():
-        raise ValueError(
-            f"Check 3 failed: {dataset_name} contains empty rows."
-        )
+        raise ValueError(f"Check 3 failed: {dataset_name} contains empty rows.")
 
     print(f"Check 3 passed: No empty observations in {dataset_name}.")
 
@@ -99,9 +90,7 @@ def validate_completeness(df, dataset_name):
 RAW_SCHEMA = DataFrameSchema(
     {
         "meeting_id": Column(int, Check.gt(0)),
-        "meeting_type": Column(
-            str, Check.isin(VALID_MEETING_TYPES)
-        ),
+        "meeting_type": Column(str, Check.isin(VALID_MEETING_TYPES)),
         "vote_date": Column(str),
         "vote_number": Column(int, Check.gt(0)),
         "agenda_description": Column(str),
@@ -109,9 +98,7 @@ RAW_SCHEMA = DataFrameSchema(
         "council_member": Column(str),
         "vote": Column(str, Check.isin(VALID_VOTES)),
         "decision": Column(str, Check.isin(VALID_DECISIONS)),
-        "vote_detail_id": Column(
-            int, Check.gt(0), unique=True
-        ),
+        "vote_detail_id": Column(int, Check.gt(0), unique=True),
     },
     strict=True,
 )
@@ -120,23 +107,13 @@ RAW_SCHEMA = DataFrameSchema(
 # Processed vote-level schema.
 PROCESSED_SCHEMA = DataFrameSchema(
     {
-        "vote_number": Column(
-            int, Check.gt(0), unique=True
-        ),
-        "meeting_type": Column(
-            str, Check.isin(VALID_MEETING_TYPES)
-        ),
+        "vote_number": Column(int, Check.gt(0), unique=True),
+        "meeting_type": Column(str, Check.isin(VALID_MEETING_TYPES)),
         "vote_date": Column(pa.DateTime),
-        "decision": Column(
-            str, Check.isin(VALID_DECISIONS)
-        ),
+        "decision": Column(str, Check.isin(VALID_DECISIONS)),
         "decision_anomaly_flag": Column(bool),
-        "year": Column(
-            int, Check.in_range(MIN_YEAR, MAX_YEAR)
-        ),
-        "is_unanimous": Column(
-            int, Check.isin([0, 1])
-        ),
+        "year": Column(int, Check.in_range(MIN_YEAR, MAX_YEAR)),
+        "is_unanimous": Column(int, Check.isin([0, 1])),
     },
     strict=True,
 )
@@ -188,9 +165,7 @@ def validate_raw_data(df):
     )
 
     if not dates.dt.year.between(MIN_YEAR, MAX_YEAR).all():
-        raise ValueError(
-            "Check 7 failed: Vote dates outside the expected year range."
-        )
+        raise ValueError("Check 7 failed: Vote dates outside the expected year range.")
 
     # Reject whitespace-only text values.
     text_columns = [
@@ -203,9 +178,7 @@ def validate_raw_data(df):
 
     for column in text_columns:
         if df[column].str.strip().eq("").any():
-            raise ValueError(
-                f"Check 4 failed: Blank values in {column}."
-            )
+            raise ValueError(f"Check 4 failed: Blank values in {column}.")
 
     print("Raw data validation passed.")
 
@@ -217,19 +190,13 @@ def validate_processed_data(df, dataset_name):
 
     # Check consistency between year and vote date.
     if not df["year"].eq(df["vote_date"].dt.year).all():
-        raise ValueError(
-            f"Check 7 failed: Year/date mismatch in {dataset_name}."
-        )
+        raise ValueError(f"Check 7 failed: Year/date mismatch in {dataset_name}.")
 
     # Check consistency between decision and binary target.
-    expected_target = (
-        df["decision"] == "Carried Unanimously"
-    ).astype(int)
+    expected_target = (df["decision"] == "Carried Unanimously").astype(int)
 
     if not df["is_unanimous"].eq(expected_target).all():
-        raise ValueError(
-            f"Check 8 failed: Incorrect target labels in {dataset_name}."
-        )
+        raise ValueError(f"Check 8 failed: Incorrect target labels in {dataset_name}.")
 
     # Retain flagged anomalies but notify the user.
     anomaly_count = df["decision_anomaly_flag"].sum()
@@ -250,14 +217,10 @@ def validate_target_distribution(df):
     """Validate the target distribution using training data only."""
 
     if set(df["is_unanimous"].unique()) != {0, 1}:
-        raise ValueError(
-            "Check 9 failed: Both target classes must be present."
-        )
+        raise ValueError("Check 9 failed: Both target classes must be present.")
 
     if df["meeting_type"].nunique() < 2:
-        raise ValueError(
-            "Check 8 failed: Training data has only one meeting type."
-        )
+        raise ValueError("Check 8 failed: Training data has only one meeting type.")
 
     unanimous_rate = df["is_unanimous"].mean()
 
@@ -270,10 +233,7 @@ def validate_target_distribution(df):
             UserWarning,
         )
     else:
-        print(
-            f"Check 9 passed: Unanimous proportion "
-            f"is {unanimous_rate:.2%}."
-        )
+        print(f"Check 9 passed: Unanimous proportion " f"is {unanimous_rate:.2%}.")
 
 
 # Checks 10 and 11: Training-only association validation.
@@ -319,10 +279,7 @@ def validate_correlations(train_df):
                 f"between {first} and {second}."
             )
 
-        message = (
-            f"{first} vs {second}: "
-            f"Cramer's V = {score:.4f}"
-        )
+        message = f"{first} vs {second}: " f"Cramer's V = {score:.4f}"
 
         if score >= ASSOCIATION_THRESHOLD:
             warnings.warn(
