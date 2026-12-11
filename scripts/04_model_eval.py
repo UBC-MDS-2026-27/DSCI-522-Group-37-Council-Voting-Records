@@ -16,7 +16,7 @@ from sklearn.metrics import (
     confusion_matrix,
     roc_auc_score,
 )
-from sklearn.model_selection import StratifiedKFold, cross_validate
+from sklearn.model_selection import GridSearchCV, StratifiedKFold, cross_validate
 
 # Allow direct execution from scripts/ while importing project helpers.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -75,18 +75,51 @@ def main(train_path, test_path, output_path, seed):
     scoring = ["accuracy", "balanced_accuracy", "roc_auc"]
     cv_rows = []
 
+    # Tune both logistic models on the same training folds. Keep the dummy
+    # baseline untuned and preserve the existing cross-validation CSV schema.
+    c_values = [0.001, 0.01, 0.1, 1.0, 10.0, 100.0]
     for name, model in models.items():
-        scores = cross_validate(
-            model, X_train, y_train, cv=cv, scoring=scoring, error_score="raise"
-        )
-        cv_rows.append(
-            {
+        if name == "Dummy (Most Frequent)":
+            scores = cross_validate(
+                model, X_train, y_train, cv=cv, scoring=scoring, error_score="raise"
+            )
+            row = {
                 "Model": name,
                 "CV Accuracy": scores["test_accuracy"].mean(),
                 "CV Balanced Accuracy": scores["test_balanced_accuracy"].mean(),
                 "CV ROC-AUC": scores["test_roc_auc"].mean(),
             }
-        )
+        else:
+            search = GridSearchCV(
+                estimator=model,
+                param_grid={"logisticregression__C": c_values},
+                scoring=scoring,
+                cv=cv,
+                refit=False,
+                error_score="raise",
+            )
+            search.fit(X_train, y_train)
+            # Break ties using ROC-AUC, then prefer stronger regularization.
+            best = (
+                pd.DataFrame(search.cv_results_)
+                .sort_values(
+                    [
+                        "mean_test_balanced_accuracy",
+                        "mean_test_roc_auc",
+                        "param_logisticregression__C",
+                    ],
+                    ascending=[False, False, True],
+                )
+                .iloc[0]
+            )
+            model.set_params(**best["params"])
+            row = {
+                "Model": name,
+                "CV Accuracy": best["mean_test_accuracy"],
+                "CV Balanced Accuracy": best["mean_test_balanced_accuracy"],
+                "CV ROC-AUC": best["mean_test_roc_auc"],
+            }
+        cv_rows.append(row)
 
     cv_results = pd.DataFrame(cv_rows)
     cv_results.round(3).to_csv(output_path / "model_cv_results.csv", index=False)
@@ -99,6 +132,10 @@ def main(train_path, test_path, output_path, seed):
         .iloc[0]["Model"]
     )
     best_model = models[best_name]
+    best_c = best_model.get_params()["logisticregression__C"]
+    pd.DataFrame([{"Model": best_name, "C": best_c}]).to_csv(
+        output_path / "model_selected_params.csv", index=False
+    )
 
     # Fit the baseline and selected model on all training data.
     test_rows = []
@@ -171,7 +208,7 @@ def main(train_path, test_path, output_path, seed):
     ).drop_duplicates()
     top_coefs.round(3).to_csv(output_path / "model_top_coefs.csv", index=False)
 
-    click.echo(f"Selected model: {best_name}")
+    click.echo(f"Selected model: {best_name} (C={best_c:g})")
     click.echo(f"Saved model and evaluation results to {output_path}")
 
 
