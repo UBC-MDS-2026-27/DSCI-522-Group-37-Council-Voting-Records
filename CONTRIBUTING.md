@@ -60,24 +60,44 @@ All code changes, package updates, and report renders should be done inside the 
 5. Run `git pull` and `docker compose pull` to verify the updated image, then open a Pull Request and have a teammate review it before merging.
 6. After merging to `main`, wait for the workflow run on `main` to finish, then run `git pull` on `main` and `docker compose pull` so everyone uses the latest image.
 
-## Republishing the Report on GitHub Pages
+## Running the Analysis and Publishing the Report
 
-Our published report is served from `docs/index.html` using a self-contained HTML build (`embed-resources: true` in `analysis/council-voting-analysis.qmd`). Once the project `Makefile` is in place, you can rebuild and publish the report in one command inside the container:
+The project uses GNU Make to automate the analysis pipeline.
+From the repository root, run the following command to
+download the data, clean and split it, generate exploratory
+outputs, train and evaluate the models, render the Quarto
+report, and publish the report to `docs/index.html`.
 
 ```bash
 docker compose run --rm analysis-env make all
 ```
 
-Or run the Quarto render and copy steps directly inside the container:
+To remove generated analysis outputs and start again from
+scratch, run:
 
 ```bash
-uv run quarto render analysis/council-voting-analysis.qmd
-mkdir -p docs
-cp analysis/council-voting-analysis.html docs/index.html
-touch docs/.nojekyll
+docker compose run --rm analysis-env make clean
 ```
 
-Commit both `analysis/council-voting-analysis.qmd` and `docs/index.html` (and keep `docs/.nojekyll` intact) before pushing.
+The clean target preserves the published report in `docs/`.
+
+After changing the analysis, rerun `make all` and verify the
+rendered report before committing the updated files in `docs/`.
+Do not commit intermediate datasets, generated model outputs,
+or local development artifacts.
+
+## Running Tests
+
+Before submitting a pull request, run the complete test suite
+inside the project's Docker environment from the repository root:
+
+```bash
+docker compose run --rm analysis-env uv run --locked python -m pytest
+```
+
+New reusable functions should include documentation and tests
+covering at least two normal cases, one edge case, and one
+invalid-input case. All tests must pass before changes are merged.
 
 ## Reporting Issues and Submitting Pull Requests
 
