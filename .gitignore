@@ -30,7 +30,8 @@ renv/library/
 # Locally rendered analysis report
 analysis/council-voting-analysis.html
 
-# Generated processed datasets
+# Generated raw and processed datasets (recreated by `make all`)
+data/raw/
 data/processed/
 
 # Generated analytical outputs
