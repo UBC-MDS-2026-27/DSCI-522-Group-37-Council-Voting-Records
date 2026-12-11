@@ -1,6 +1,6 @@
 # Contributing Guidelines
 
-Thank you for contributing to this project! These guidelines explain how to develop inside the project's Docker container, update dependencies, republish the report, and submit changes through GitHub.
+Thank you for contributing to this project! These guidelines explain how to develop inside the project's Docker container, update dependencies, republish the report, and submit changes through GitHub. All contributors are expected to follow our [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Getting Started
 
@@ -62,7 +62,13 @@ All code changes, package updates, and report renders should be done inside the 
 
 ## Republishing the Report on GitHub Pages
 
-Our published report is served from `docs/index.html` using a self-contained HTML build (`embed-resources: true` in `analysis/council-voting-analysis.qmd`). Whenever you update and re-render the report inside the container, copy the new HTML file into `docs/` and push:
+Our published report is served from `docs/index.html` using a self-contained HTML build (`embed-resources: true` in `analysis/council-voting-analysis.qmd`). Once the project `Makefile` is in place, you can rebuild and publish the report in one command inside the container:
+
+```bash
+docker compose run --rm analysis-env make all
+```
+
+Or run the Quarto render and copy steps directly inside the container:
 
 ```bash
 uv run quarto render analysis/council-voting-analysis.qmd
@@ -75,7 +81,7 @@ Commit both `analysis/council-voting-analysis.qmd` and `docs/index.html` (and ke
 
 ## Reporting Issues and Submitting Pull Requests
 
-Use GitHub Issues to report bugs, propose changes, and coordinate work with teammates. For every change, create a small, descriptively named branch in this repository (not a fork), write clear commit messages, and open a Pull Request against `main`. At least one human teammate must review and approve every Pull Request before it is merged.
+Use [GitHub Issues](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-37-Council-Voting-Records/issues) to report bugs, propose changes, and coordinate work with teammates. For every change, create a small, descriptively named branch in this repository (not a fork), write clear commit messages, and open a Pull Request against `main`. At least one human teammate must review and approve every Pull Request before it is merged. All contributions are subject to the project's [License](LICENSE.md).
 
 ## AI Policy
 
