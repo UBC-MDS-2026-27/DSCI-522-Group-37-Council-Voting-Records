@@ -1,24 +1,26 @@
 """Train council voting classifiers, evaluate the selected model, and save results."""
 
 import pickle
+import sys
 from pathlib import Path
 
 import click
 import matplotlib.pyplot as plt
 import pandas as pd
-from sklearn.compose import make_column_transformer
 from sklearn.dummy import DummyClassifier
-from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     ConfusionMatrixDisplay,
     RocCurveDisplay,
     accuracy_score,
     balanced_accuracy_score,
+    confusion_matrix,
     roc_auc_score,
 )
 from sklearn.model_selection import StratifiedKFold, cross_validate
-from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import OneHotEncoder
+
+# Allow direct execution from scripts/ while importing project helpers.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from src.build_logistic_model import build_logistic_model
 
 
 @click.command()
@@ -60,22 +62,12 @@ def main(train_path, test_path, output_path, seed):
     X_train, y_train = train_votes[features], train_votes[target]
     X_test, y_test = test_votes[features], test_votes[target]
 
-    def logistic_model(class_weight=None):
-        """Create a logistic regression pipeline with one-hot encoding."""
-        preprocessor = make_column_transformer(
-            (OneHotEncoder(handle_unknown="ignore"), features)
-        )
-        return make_pipeline(
-            preprocessor,
-            LogisticRegression(
-                max_iter=1000, class_weight=class_weight, random_state=seed
-            ),
-        )
-
     models = {
         "Dummy (Most Frequent)": DummyClassifier(strategy="most_frequent"),
-        "Logistic Regression": logistic_model(),
-        "Logistic Regression (Balanced)": logistic_model("balanced"),
+        "Logistic Regression": build_logistic_model(features, seed=seed),
+        "Logistic Regression (Balanced)": build_logistic_model(
+            features, class_weight="balanced", seed=seed
+        ),
     }
 
     # Compare models using training data only.
@@ -126,6 +118,14 @@ def main(train_path, test_path, output_path, seed):
 
     pd.DataFrame(test_rows).round(3).to_csv(
         output_path / "model_test_summary.csv", index=False
+    )
+
+    # Save test-set confusion counts using the agreed negative/positive order.
+    tn, fp, fn, tp = confusion_matrix(
+        y_test, best_model.predict(X_test), labels=[0, 1]
+    ).ravel()
+    pd.DataFrame([{"tn": tn, "fp": fp, "fn": fn, "tp": tp}]).to_csv(
+        output_path / "model_confusion_matrix.csv", index=False
     )
 
     # Save the fitted model, including preprocessing.
