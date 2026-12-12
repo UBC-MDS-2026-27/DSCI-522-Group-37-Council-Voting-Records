@@ -1,9 +1,15 @@
 """Download raw Vancouver City Council voting records from a public URL."""
 
+import os
+import sys
 from pathlib import Path
 
 import click
 import requests
+
+# Let Python find the src folder, one level up from this script
+sys.path.append(os.path.join(os.path.dirname(__file__), ".."))
+from src.download_data import download_data
 
 
 @click.command()
@@ -21,24 +27,14 @@ import requests
 )
 def main(url, output_path):
     """Download the raw council voting dataset without modifying its contents."""
-    # Ensure parent directories exist on a fresh clone
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-
-    # Fetch raw dataset bytes over HTTP with a timeout and status check
+    # Delegate download and validation to reusable src.download_data helper
     try:
-        response = requests.get(url, timeout=120)
-        response.raise_for_status()
-    except requests.RequestException as error:
+        saved_path = download_data(url, output_path)
+    except (requests.RequestException, ValueError) as error:
         raise click.ClickException(f"Failed to download dataset: {error}") from error
 
-    # Guard against an unexpectedly empty response body
-    if not response.content:
-        raise click.ClickException("Downloaded dataset is empty.")
-
-    # Write raw semicolon-separated bytes untouched to disk
-    output_path.write_bytes(response.content)
     click.echo(
-        f"Downloaded raw dataset ({len(response.content):,} bytes) to {output_path}"
+        f"Downloaded raw dataset ({saved_path.stat().st_size:,} bytes) to {saved_path}"
     )
 
 
