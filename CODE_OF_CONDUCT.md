@@ -40,6 +40,5 @@ All concerns will be treated seriously and handled respectfully. The team will m
 
 ## Attribution
 
-This Code of Conduct is adapted from the Contributor Covenant, version 2.1.
-
-https://www.contributor-covenant.org/version/2/1/code_of_conduct/
+This Code of Conduct is adapted from the
+[Contributor Covenant, version 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/).
