@@ -11,7 +11,6 @@ sys.path.append(os.path.join(os.path.dirname(__file__), ".."))
 
 from src.clean_data import clean_data
 
-
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 RAW = PROJECT_ROOT / "data/raw/council_voting_records.csv"
@@ -64,16 +63,12 @@ def main():
 
     print(
         "Potentially inconsistent decisions:",
-        cleaned.loc[
-            cleaned["decision_anomaly_flag"], "vote_number"
-        ].nunique(),
+        cleaned.loc[cleaned["decision_anomaly_flag"], "vote_number"].nunique(),
     )
 
     print(
         "Votes with fewer than 11 members:",
-        cleaned.loc[
-            cleaned["low_coverage_flag"], "vote_number"
-        ].nunique(),
+        cleaned.loc[cleaned["low_coverage_flag"], "vote_number"].nunique(),
     )
 
     print("\nCleaned data saved to:", PROCESSED)
