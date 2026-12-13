@@ -7,3 +7,5 @@
 - **TA, Milestone 1 (Question 4.4 / Issue [#77](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-37-Council-Voting-Records/issues/77)):** Deducted 1 point for broken links in `CONTRIBUTING.md`. Overhauled `CONTRIBUTING.md` in Milestone 2 ([#45](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-37-Council-Voting-Records/pull/45)), audited and verified all internal and external links, added explicit links to `CODE_OF_CONDUCT.md`, `LICENSE.md`, and GitHub Issues, and added `make all` publishing instructions. ([#89](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-37-Council-Voting-Records/pull/89))
 
 - **TA, Milestone 1 (Question 4.3 / Issue [#76](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-37-Council-Voting-Records/issues/76)):** Deducted 0.5 points because the enforcement contact was not tied to a team member. Updated the Reporting and Enforcement section in `CODE_OF_CONDUCT.md` to include Priyanka Sodhi's name and UBC email address as the designated reporting contact.
+
+([#99](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-37-Council-Voting-Records/pull/99))
