@@ -1,11 +1,18 @@
 """Clean, validate, and split Vancouver council voting records."""
 
+import os
+import sys
 from pathlib import Path
 
 import click
+import pandas as pd
 from sklearn.model_selection import train_test_split
 
-from clean_data import clean_data
+# Let Python find the src folder, one level up from this script.
+sys.path.append(os.path.join(os.path.dirname(__file__), ".."))
+
+from src.clean_data import clean_data
+from src.aggregate_votes import aggregate_votes
 from validate_data import (
     validate_file_format,
     validate_raw_data,
@@ -13,49 +20,6 @@ from validate_data import (
     validate_target_distribution,
     validate_correlations,
 )
-
-
-def aggregate_votes(df_clean):
-    """Aggregate individual voting records into one row per council vote."""
-
-    # Check that vote identifiers are not missing.
-    assert df_clean["vote_number"].notna().all(), "Missing vote numbers found."
-
-    # Check consistency within each council vote.
-    consistency = df_clean.groupby("vote_number")[
-        ["meeting_id", "meeting_type", "vote_date", "decision"]
-    ].nunique(dropna=False)
-
-    assert (
-        consistency.eq(1).all().all()
-    ), "Inconsistent records found within a council vote."
-
-    # Construct one observation per council vote.
-    df_votes = df_clean.groupby("vote_number", as_index=False).agg(
-        meeting_type=("meeting_type", "first"),
-        vote_date=("vote_date", "first"),
-        decision=("decision", "first"),
-        decision_anomaly_flag=("decision_anomaly_flag", "any"),
-    )
-
-    # Extract the calendar year.
-    df_votes["year"] = df_votes["vote_date"].dt.year.astype("int64")
-
-    # Validate decision categories.
-    valid_decisions = {"Carried Unanimously", "Carried", "Lost"}
-
-    assert (
-        df_votes["decision"].isin(valid_decisions).all()
-    ), "Unexpected or missing decision categories found."
-
-    # Create the binary target variable.
-    df_votes["is_unanimous"] = (df_votes["decision"] == "Carried Unanimously").astype(
-        int
-    )
-
-    assert df_votes["vote_number"].is_unique, "Duplicate council votes found."
-
-    return df_votes
 
 
 @click.command()
@@ -129,10 +93,12 @@ def main(input_path, output_path, seed):
     # Verify that no council vote appears in both datasets.
     shared_votes = set(train_votes["vote_number"]) & set(test_votes["vote_number"])
 
-    assert len(shared_votes) == 0, "Train/test overlap detected."
+    if shared_votes:
+        raise ValueError("Train/test overlap detected.")
 
     # Verify that all observations are retained.
-    assert len(train_votes) + len(test_votes) == len(df_votes)
+    if len(train_votes) + len(test_votes) != len(df_votes):
+        raise ValueError("Train/test split did not retain all observations.")
 
     # Validate training dataset.
     click.echo("\n--- Training Data Validation ---")
@@ -159,6 +125,23 @@ def main(input_path, output_path, seed):
     train_votes.to_csv(train_path, index=False)
     test_votes.to_csv(test_path, index=False)
 
+    # Save record-level cleaning summary for the report.
+    summary_path = (
+        Path(__file__).resolve().parent.parent / "results" / "data_summary.csv"
+    )
+
+    summary_path.parent.mkdir(parents=True, exist_ok=True)
+
+    data_summary = pd.DataFrame(
+        {
+            "raw_count": [len(df)],
+            "removed_count": [len(df) - len(cleaned)],
+            "cleaned_count": [len(cleaned)],
+        }
+    )
+
+    data_summary.to_csv(summary_path, index=False)
+
     # Print split summary.
     click.echo("\n--- Train/Test Split Summary ---")
 
@@ -176,6 +159,7 @@ def main(input_path, output_path, seed):
 
     click.echo(f"Training data saved to: {train_path}")
     click.echo(f"Testing data saved to: {test_path}")
+    click.echo(f"Data summary saved to: {summary_path}")
 
     click.echo("\nCleaning, validation, and splitting completed.")
 
