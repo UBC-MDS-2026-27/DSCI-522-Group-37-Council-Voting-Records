@@ -32,11 +32,17 @@ All project members and contributors are expected to follow this Code of Conduct
 
 Behaviour that violates these standards may result in a warning, removal from a discussion or project activity, or escalation to the course instructor or appropriate university support, depending on the seriousness of the incident.
 
-## Reporting
+## Reporting and Enforcement
 
-If you experience or witness behaviour that violates these standards, please contact the project team through a private communication channel or raise the concern with the course instructor.
+If you experience or witness behaviour that violates
+these standards, please contact Priyanka Sodhi
+(psodhi27.student.ubc.ca), a member of the project team,
+or raise the concern with the course instructor.
 
-All concerns will be treated seriously and handled respectfully. The team will make reasonable efforts to maintain confidentiality and avoid retaliation against anyone who raises a concern in good faith.
+All concerns will be treated seriously and handled
+respectfully. The team will make reasonable efforts
+to maintain confidentiality and avoid retaliation
+against anyone who raises a concern in good faith.
 
 ## Attribution
 
