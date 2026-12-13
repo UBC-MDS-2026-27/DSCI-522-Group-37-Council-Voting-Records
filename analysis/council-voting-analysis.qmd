@@ -4,6 +4,7 @@ format:
   html:
     embed-resources: true
 jupyter: python3
+bibliography: references.bib
 ---
 
 ```{python}
@@ -18,11 +19,11 @@ This project investigates whether meeting type and year can predict whether a Va
 
 ## Introduction
 
-Vancouver City Council shapes local housing, budgeting, and transit policy through recorded council votes. Understanding when decisions pass unanimously versus when council members divide matters for civic transparency, as municipal councils often reach broad consensus on routine items while splitting on contested policy debates (Lucas, 2023). Examining how unanimity varies across meeting forums and over time helps clarify whether structural context alone signals which council decisions are likely to draw dissent.
+Vancouver City Council shapes local housing, budgeting, and transit policy through recorded council votes. Understanding when decisions pass unanimously versus when council members divide matters for civic transparency, as municipal councils often reach broad consensus on routine items while splitting on contested policy debates [@lucas2023]. Examining how unanimity varies across meeting forums and over time helps clarify whether structural context alone signals which council decisions are likely to draw dissent.
 
 Our research question is: **Can meeting type and year predict whether a Vancouver City Council vote will be carried unanimously?**
 
-We use the [Council Voting Records dataset](https://opendata.vancouver.ca/explore/dataset/council-voting-records/) from the City of Vancouver Open Data Portal (City of Vancouver, 2026). As of our December 6, 2026 data download, the cleaned dataset contained 84,267 records from April 2016 to October 2026, representing 7,707 distinct council votes. Each row records an individual council member's vote on a particular decision. For our analysis, we use one observation per council vote, with meeting type and year (extracted from the voting date) as predictors and the recorded decision as the basis for our target variable.
+We use the [Council Voting Records dataset](https://opendata.vancouver.ca/explore/dataset/council-voting-records/) from the City of Vancouver Open Data Portal [@cityofvancouver2026]. As of our December 6, 2026 data download, the cleaned dataset contained 84,267 records from April 2016 to October 2026, representing 7,707 distinct council votes. Each row records an individual council member's vote on a particular decision. For our analysis, we use one observation per council vote, with meeting type and year (extracted from the voting date) as predictors and the recorded decision as the basis for our target variable.
 
 The outcome we want to predict is whether a council vote was carried unanimously. We define this as a binary variable: votes recorded as "Carried Unanimously" are assigned a value of 1, while votes recorded as "Carried" or "Lost" are assigned a value of 0. This allows us to treat the problem as a binary classification task.
 
@@ -85,7 +86,7 @@ Unanimity rates also varied across years in the training data. Between 2019 and 
 
 ### Training Data Visualization
 
-To visualize these training-set patterns before modeling, Figure 1 plots unanimity rates across calendar years and across meeting types with at least 30 votes (City of Vancouver, 2026).
+To visualize these training-set patterns before modeling, Figure 1 plots unanimity rates across calendar years and across meeting types with at least 30 votes [@cityofvancouver2026].
 
 ![](../results/unanimity_eda.png)
 
@@ -97,7 +98,7 @@ As shown in Figure 1, unanimity rose sharply above the 70.9% training mean in 20
 
 Model training and evaluation were performed using the standalone script `scripts/04_model_eval.py`.
 
-To predict whether a council vote was carried unanimously, we compared a majority-class dummy classifier baseline against logistic regression with default and balanced class weights. Logistic regression is appropriate for our binary outcome (unanimous versus non-unanimous) and provides interpretable coefficients, building on supervised learning approaches applied to legislative roll-call data (Bonica, 2018).
+To predict whether a council vote was carried unanimously, we compared a majority-class dummy classifier baseline against logistic regression with default and balanced class weights. Logistic regression is appropriate for our binary outcome (unanimous versus non-unanimous) and provides interpretable coefficients, building on supervised learning approaches applied to legislative roll-call data [@bonica2018].
 
 Because unanimity in the training data varied non-linearly across years (62.4%–64.1% in 2019–2022 versus 84.5% in 2024) and differed across meeting types (76.8% in Regular Council versus 57.4% in Special Council), we one-hot encoded both predictors inside a pipeline. This ensured that preprocessing was fitted only on the training portion of each cross-validation fold.
 
@@ -167,7 +168,7 @@ The large positive coefficients for Auditor General Committee and Courts of Revi
 
 Overall, meeting type and calendar year provide modest predictive signal for whether a Vancouver City Council vote is carried unanimously. The selected balanced logistic regression model achieved a test ROC-AUC of 0.651 and a balanced accuracy of 0.607, compared with 0.500 on both metrics for the majority-class dummy benchmark (Table 2; Figure 2). These results suggest that institutional metadata helps distinguish unanimous from non-unanimous votes, despite the selected model's lower overall test accuracy (0.587 versus 0.709).
 
-Unanimity rates differed across council meeting types. Regular Council meetings exhibited higher unanimity rates than Special Council, Policy & Strategic Priorities, and City Finance & Services meetings (Figure 1). Auditor General Committee and Courts of Revision meetings also exhibited high unanimity rates and positive model coefficients (meeting-type summary in the EDA section; Table 3), although their small sample sizes warrant caution. These differences may reflect the distinct functions of council meeting forums and can be considered in the context of Canadian municipal governance research on consensus and ideological divisions (Lucas, 2023; Lucas & Armstrong, 2021). Similarly, the higher unanimity rates in 2023–2024 compared with 2020–2021 may be related to changes in council composition following the 2022 municipal election, although our analysis does not establish the reasons for these changes.
+Unanimity rates differed across council meeting types. Regular Council meetings exhibited higher unanimity rates than Special Council, Policy & Strategic Priorities, and City Finance & Services meetings (Figure 1). Auditor General Committee and Courts of Revision meetings also exhibited high unanimity rates and positive model coefficients (meeting-type summary in the EDA section; Table 3), although their small sample sizes warrant caution. These differences may reflect the distinct functions of council meeting forums and can be considered in the context of Canadian municipal governance research on consensus and ideological divisions [@lucas2023; @lucasarmstrong2021]. Similarly, the higher unanimity rates in 2023–2024 compared with 2020–2021 may be related to changes in council composition following the 2022 municipal election, although our analysis does not establish the reasons for these changes.
 
 These results are consistent with our expectations. Because meeting type and year capture institutional context rather than the substance of each motion, we anticipated limited predictive performance. The observed test ROC-AUC of 0.651 indicates modest discrimination between unanimous and non-unanimous votes.
 
@@ -175,15 +176,10 @@ Key limitations include relying on only two predictors without motion topic or s
 
 For civic researchers and transparency advocates, this analysis provides a baseline for understanding how unanimity varies across council forums and years. However, the misclassifications shown in the confusion matrix (Figure 2) underscore that metadata-only models should inform exploratory analysis rather than automated decision-making.
 
-Future work could incorporate motion titles using natural language processing, test temporal generalization across council terms, or model individual councillor voting histories and ideological alignment to study coalition and dissent patterns (Bonica, 2018; Lucas & Armstrong, 2021).
+Future work could incorporate motion titles using natural language processing, test temporal generalization across council terms, or model individual councillor voting histories and ideological alignment to study coalition and dissent patterns [@bonica2018; @lucasarmstrong2021].
 
 
 ## References
 
-1.  City of Vancouver. (2026). *Council Voting Records* \[Dataset\]. City of Vancouver Open Data Portal. <https://opendata.vancouver.ca/explore/dataset/council-voting-records/>
-
-2.  Lucas, J., & Armstrong, D. A., II. (2021). Policy ideology and local ideological representation in Canada. *Canadian Journal of Political Science*, 54(4). <https://doi.org/10.1017/S0008423921000652>
-
-3.  Lucas, J. (2023). The ideological structure of municipal non-ideology. *Urban Affairs Review*, 59(1), 275–293. <https://doi.org/10.1177/10780874211038321>
-
-4.  Bonica, A. (2018). Inferring roll-call scores from campaign contributions using supervised machine learning. *American Journal of Political Science*, 62(4), 830–848. <https://doi.org/10.1111/ajps.12376>
+::: {#refs}
+:::
