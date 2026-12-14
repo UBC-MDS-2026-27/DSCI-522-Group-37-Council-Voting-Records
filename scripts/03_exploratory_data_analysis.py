@@ -1,5 +1,6 @@
 """Generate exploratory data analysis outputs from council voting training data."""
 
+import sys
 from pathlib import Path
 
 import click
@@ -9,6 +10,11 @@ import pandas as pd
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
+# Allow direct execution from scripts/ while importing project helpers.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from src.summarize_unanimity import summarize_unanimity
+
+MIN_MEETING_VOTES = 30
 
 @click.command()
 @click.option(
@@ -78,13 +84,9 @@ def main(input_path, output_path):
 
     # Summarize unanimity by meeting type using training data only.
     meeting_summary = (
-        train_votes.groupby("meeting_type", dropna=False)["is_unanimous"]
-        .agg(
-            number_of_votes="size",
-            unanimous_rate="mean",
-        )
-        .sort_values("number_of_votes", ascending=False)
-        .reset_index()
+    summarize_unanimity(train_votes, "meeting_type")
+    .sort_values("number_of_votes", ascending=False)
+    .reset_index(drop=True)
     )
 
     meeting_summary.to_csv(
@@ -94,13 +96,9 @@ def main(input_path, output_path):
 
     # Summarize unanimity by year using training data only.
     year_summary = (
-        train_votes.groupby("year")["is_unanimous"]
-        .agg(
-            number_of_votes="size",
-            unanimous_rate="mean",
-        )
-        .sort_index()
-        .reset_index()
+    summarize_unanimity(train_votes, "year")
+    .sort_values("year")
+    .reset_index(drop=True)
     )
 
     year_summary.to_csv(
@@ -159,16 +157,16 @@ def main(input_path, output_path):
         bbox_to_anchor=(0.5, -0.24),
     )
 
-    # Right plot: unanimity rate by meeting type (n >= 30).
+    # Right plot: unanimity rate by meeting type with sufficient votes.
     top_meetings = meeting_summary[
-        meeting_summary["number_of_votes"] >= 30
+        meeting_summary["number_of_votes"] >= MIN_MEETING_VOTES
     ].sort_values("unanimous_rate")
 
     if top_meetings.empty:
         axes[1].text(
             0.5,
             0.5,
-            "No meeting types with\nat least 30 votes",
+            f"No meeting types with\nat least {MIN_MEETING_VOTES} votes",
             ha="center",
             va="center",
             transform=axes[1].transAxes,
@@ -192,7 +190,10 @@ def main(input_path, output_path):
                 fontsize=8,
             )
 
-    axes[1].set_title("By Meeting Type (n ≥ 30)", fontsize=10.5)
+    axes[1].set_title(
+    f"By Meeting Type (n ≥ {MIN_MEETING_VOTES})",
+    fontsize=10.5,
+    )
     axes[1].set_xlabel("Unanimous Votes (%)", fontsize=9.5)
     axes[1].set_xlim(0, 105)
     axes[1].tick_params(labelsize=8.5)
