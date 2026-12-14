@@ -18,3 +18,5 @@
 - **TA, Milestone 1 (Question 5.6 / Issue #79) and peer review (@MiHawkStackOverFlow):** Migrated manual references to `references.bib`, verified academic DOIs, converted in-text citations to Quarto citation syntax, and confirmed that the bibliography renders correctly.
 
 - **Peer review (hyperparameter tuning / Issue [#94](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-37-Council-Voting-Records/issues/94)):** Updated the Quarto report to reflect GridSearchCV tuning, replaced hardcoded statistics with inline Python expressions, updated coefficient interpretations, and verified consistency between the rendered report and generated analytical outputs.
+
+- **Peer review (Milestone 4 — report improvements):** Added author affiliations, publication date, table of contents, automatic figure and table numbering, captions, and cross-references. Restored the dataset coverage period using inline Python, clarified partial-year coverage for 2026, added meeting-type background with a supporting citation, and reduced repetitive performance discussion.
