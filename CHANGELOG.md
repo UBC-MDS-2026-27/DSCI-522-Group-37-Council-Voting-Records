@@ -49,3 +49,18 @@ The following links supplement the existing changelog entries:
 ## Pending release verification
 
 - **TA, Milestone 1 (Question 7.3 / Issue [#80](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-37-Council-Voting-Records/issues/80)):** Deducted 0.5 points because the GitHub release name deviated from the milestone instructions. The Milestone 4 release will use exactly `3.0.0` as both its name and tag. Final verification and supporting evidence will be recorded in Issue #80 once the release is published.
+
+
+## Deferred peer review recommendations
+
+The following optional modeling improvements suggested by `@tiger07860` were deferred to future work:
+
+- **Temporal validation:** An additional time-based train/test split could assess generalization to future council votes. The existing stratified random split was retained to maintain consistency with the current evaluation framework.
+
+- **Model interpretability:** Introducing explicit reference categories for one-hot encoded predictors could simplify coefficient interpretation. The existing encoding was retained, and its interpretability limitations are acknowledged in the report.
+
+- **Classification threshold optimization:** Evaluating alternative classification thresholds using cross-validation predictions could improve balanced accuracy. The default threshold was retained to keep the current model comparison consistent and avoid introducing an additional tuning step.
+
+These recommendations remain valuable extensions but were deferred to prioritize reproducibility, testing, hyperparameter tuning, and the completion of the Milestone 4 workflow.
+
+([Peer review feedback](https://github.com/UBC-MDS-2026-27/data-analysis-review-2026/issues/32#issuecomment-7532941202))
