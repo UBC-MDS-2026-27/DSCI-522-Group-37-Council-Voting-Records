@@ -16,3 +16,5 @@
 - **TA, Milestone 1 (Question 5.2 / Issue [#78](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-37-Council-Voting-Records/issues/78)):** Strengthened the introduction by explaining the importance of council voting unanimity for civic transparency and understanding institutional voting patterns. Previously addressed in commit [16abeeb](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-37-Council-Voting-Records/commit/16abeeb) and verified in the current report.
 
 - **TA, Milestone 1 (Question 5.6 / Issue #79) and peer review (@MiHawkStackOverFlow):** Migrated manual references to `references.bib`, verified academic DOIs, converted in-text citations to Quarto citation syntax, and confirmed that the bibliography renders correctly.
+
+- **EDA refactoring and testing (#82):** Extracted duplicated aggregation logic into a reusable function, replaced the hardcoded minimum vote threshold with a named constant, and added four unit tests covering normal, edge, and error cases. All 57 project tests passed inside Docker, and checksum verification confirmed that all four EDA outputs remained unchanged.
