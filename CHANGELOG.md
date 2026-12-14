@@ -24,3 +24,5 @@
 
 - **README improvements (Milestone 4):** Updated the project summary, simplified reproducibility instructions using GNU Make, documented cleaning and testing commands, and updated the AI use disclosure.
 
+- **Peer review (Milestone 4 — report improvements):** Added author affiliations, publication date, table of contents, automatic figure and table numbering, captions, and cross-references. Restored the dataset coverage period using inline Python, clarified partial-year coverage for 2026, added meeting-type background with a supporting citation, and reduced repetitive performance discussion.
+
