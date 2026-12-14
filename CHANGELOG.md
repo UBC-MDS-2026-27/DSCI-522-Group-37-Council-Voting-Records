@@ -16,3 +16,5 @@
 - **TA, Milestone 1 (Question 5.2 / Issue [#78](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-37-Council-Voting-Records/issues/78)):** Strengthened the introduction by explaining the importance of council voting unanimity for civic transparency and understanding institutional voting patterns. Previously addressed in commit [16abeeb](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-37-Council-Voting-Records/commit/16abeeb) and verified in the current report.
 
 - **TA, Milestone 1 (Question 5.6 / Issue #79) and peer review (@MiHawkStackOverFlow):** Migrated manual references to `references.bib`, verified academic DOIs, converted in-text citations to Quarto citation syntax, and confirmed that the bibliography renders correctly.
+
+- **Peer review (hyperparameter tuning / Issue [#94](https://github.com/UBC-MDS-2026-27/DSCI-522-Group-37-Council-Voting-Records/issues/94)):** Updated the Quarto report to reflect GridSearchCV tuning, replaced hardcoded statistics with inline Python expressions, updated coefficient interpretations, and verified consistency between the rendered report and generated analytical outputs.
